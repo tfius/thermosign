@@ -66,7 +66,7 @@ LV_FONT_DECLARE(font_msg)  // src/font_msg.c (64 px, scrolling messages)
 #define INTRO_TEMP_Y      -10   // big temperature alone in the middle ...
 #define INTRO_TEMP_Y_CLK  -55   // ... or above the time
 #define CLOCKV_Y          (CONTENT_Y + 4)  // clock view: in the chart area ...
-#define INTRO_CLOCKV_Y    58    // ... under the big temperature on wake-up ...
+#define INTRO_CLOCKV_Y    66    // ... under the big temperature on wake-up / fade-out (bold) ...
 #define MSG_CLOCKV_Y      110   // ... and under the scrolling message (smaller, grey)
 #define CLOCK_FADE_MS     1200  // the time dims away when the message is over
 #define INTRO_HOLD_CLK_MS 1400  // a bit longer when the time is shown too
@@ -365,6 +365,25 @@ static void __clock_msg_y_cb(void *var, int32_t v)
     lv_obj_align(var, LV_ALIGN_CENTER, 0, INTRO_CLOCKV_Y + (MSG_CLOCKV_Y - INTRO_CLOCKV_Y) * v / 1000);
 }
 
+/* Wake-up: the bold clock under the big temperature moves down under the message while the
+ * temperature shrinks; half way it dips out and comes back small and grey. */
+static void __clock_intro_move_cb(void *var, int32_t v)  // 0..1000
+{
+    static bool swapped;
+
+    if (v < 500) {
+        swapped = false;
+        lv_obj_set_style_opa(var, (lv_opa_t)((500 - v) * 255 / 500), 0);
+    } else {
+        if (!swapped) {
+            __clock_style(true);  // small, grey, under the message
+            swapped = true;
+        }
+        lv_obj_set_style_opa(var, (lv_opa_t)((v - 500) * 255 / 500), 0);
+    }
+    __clock_msg_y_cb(var, v);
+}
+
 /* Back to its place in the chart area (hidden), after it was shown with a message. */
 static void __clock_home(void)
 {
@@ -392,9 +411,11 @@ static void __clock_style(bool with_message)
     lv_obj_set_height(sg_clockv, with_message ? 100 : CHART_H + 20);
 }
 
-static void __clock_with_message(int32_t start)
+/* @big: the bold clock (as in the clock view) for the start and end of the screen; small and
+ * grey under a running message. */
+static void __clock_with_message(int32_t start, bool big)
 {
-    __clock_style(true);
+    __clock_style(!big);
     __clock_render(true);
     lv_anim_delete(sg_clockv, NULL);
     lv_obj_set_style_translate_y(sg_clockv, 0, 0);
@@ -2067,10 +2088,10 @@ void ui_play_intro(const char *message, const char *clock_text)
 
     /* 0. the clock view under it; it moves down under the message while the temperature shrinks */
     if (clk) {
-        __clock_with_message(0);
+        __clock_with_message(0, true);
         lv_anim_init(&a);
         lv_anim_set_var(&a, sg_clockv);
-        lv_anim_set_exec_cb(&a, __clock_msg_y_cb);
+        lv_anim_set_exec_cb(&a, __clock_intro_move_cb);
         lv_anim_set_values(&a, 0, 1000);
         lv_anim_set_delay(&a, hold);
         lv_anim_set_duration(&a, INTRO_SHRINK_MS);
@@ -2180,7 +2201,7 @@ void ui_play_outro(bool with_clock)
 
     /* the clock view under it, as on wake-up: comes in, stays, dissolves with the temperature */
     if (with_clock) {
-        __clock_with_message(0);
+        __clock_with_message(0, true);
         lv_obj_set_style_opa(sg_clockv, LV_OPA_TRANSP, 0);
         lv_anim_init(&a);
         lv_anim_set_var(&a, sg_clockv);
@@ -2240,7 +2261,7 @@ void ui_play_ad(const char *message, const char *clock_text)
         lv_label_set_text(sg_msg_label, (message && message[0]) ? message : " ");
         __hide_for_message();
         if (clock_text && clock_text[0]) {  // the clock under the message, as on wake-up
-            __clock_with_message(1000);
+            __clock_with_message(1000, false);
             __fade_in(sg_clockv, 400);
         } else {
             __clock_home();
