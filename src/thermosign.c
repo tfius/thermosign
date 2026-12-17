@@ -150,6 +150,7 @@ static int sg_next_view = VIEW_CLOCK;  // where the next wake-up starts
 static bool sg_wx_ok = false;          // outside weather available (view shown only then)
 static bool sg_sky_ok = false;         // moon phase available
 static bool sg_sun_ok = false;         // sunrise/sunset and the clock available
+static bool sg_msg_had_clock = false;  // the running message shows the clock under it
 static int16_t sg_yesterday[HIST_LONG_LEN + 1];  // same hours 24 h earlier, for the 24 h chart
 static SCREEN_STATE_E sg_screen = SCREEN_OFF;
 
@@ -787,6 +788,7 @@ static void __screen_wake(void)
         if (clock_local(&tm)) {
             snprintf(clk, sizeof(clk), "%02d:%02d", tm.hour, tm.min);
         }
+        sg_msg_had_clock = (0 != clk[0]);
         ui_play_intro(msg, clk);
         net_config_refresh();  // pick up new messages / settings from the server
         tal_system_sleep(60);  // let LVGL draw the first frame before lighting up
@@ -1269,6 +1271,7 @@ static void __main_task(void *arg)
                     if (clock_local(&tm)) {
                         snprintf(clk, sizeof(clk), "%02d:%02d", tm.hour, tm.min);
                     }
+                    sg_msg_had_clock = (0 != clk[0]);
                     ui_play_ad(msg, clk);
                     PR_NOTICE("ad: %s", msg);
                 }
@@ -1302,6 +1305,9 @@ static void __main_task(void *arg)
 
         /* ---- chart view: steps on through the countdown; redrawn after a message ---- */
         msg_now = ui_intro_running() || ui_ad_running();
+        if (msg_was && !msg_now && sg_msg_had_clock && VIEW_CLOCK == __view_at(sg_view_base, 0)) {
+            sg_view_base = __view_next(VIEW_CLOCK);  // the clock was just shown with the message
+        }
         if (SCREEN_ON == sg_screen && !msg_now) {
             uint32_t step = (uint32_t)(now - last_activity) / VIEW_STEP_MS;
             int view = __view_at(sg_view_base, step > VIEWS_PER_WAKE - 1 ? VIEWS_PER_WAKE - 1 : step);
