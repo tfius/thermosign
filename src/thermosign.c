@@ -8,7 +8,9 @@
  *   back to the middle as it dissolves). The motion sensor is ignored while the screen is on and
  *   listened to again once it starts fading: motion then brings it back (a "heartbeat"), or
  *   wakes it up when it is off.
- * - Tapping the chart cycles: 1 h -> 24 h -> a random ad from the server -> 1 h ...
+ * - Chart area: during the 15 s countdown it steps 1 h (+ forecast) -> 24 h (+ yesterday) ->
+ *   trend, 5 s each. A tap jumps to the next view (and restarts the countdown); a tap on the
+ *   trend plays a random ad from the server, then it starts again at 1 h.
  * - Settings (gear icon, PIN): thermostat setpoint, alarm limits, server addresses, PIN.
  *   Synced with the thermostat server per device ID (see settings.h). "HEAT" = simulated
  *   heating demand (temperature below the setpoint).
@@ -112,7 +114,18 @@ static volatile bool sg_button_evt = false;
 
 static TEMP_HIST_T sg_hist_short;
 static TEMP_HIST_T sg_hist_long;
-static bool sg_show_long = false;  // chart view; the next tap after 24 h plays an ad
+typedef enum {
+    VIEW_1H = 0,
+    VIEW_24H,
+    VIEW_TREND,
+    VIEW_COUNT
+} VIEW_E;
+#define VIEW_STEP_MS  (5 * 1000)  // auto-advance through the views during the countdown
+#define FORECAST_PTS  6           // 30 min ahead on the 1 h chart
+
+static int sg_view_base = VIEW_1H;  // view the countdown started from (a tap moves it on)
+static int sg_view = VIEW_1H;       // view on screen
+static int16_t sg_yesterday[HIST_LONG_LEN + 1];  // same hours 24 h earlier, for the 24 h chart
 static SCREEN_STATE_E sg_screen = SCREEN_OFF;
 
 static DHT11_DATA_T sg_data = {0};
@@ -197,24 +210,114 @@ static void __refresh_values(void)
     ui_set_values(__data_valid(), sg_data.temp_x10, sg_data.humi_x10, "no sensor");
 }
 
-static void __refresh_chart(void)
+/* Completed buckets (oldest first, gaps padded on the left) + the running one: max+1 points. */
+static uint32_t __hist_points(const TEMP_HIST_T *hist, int16_t *pts)
 {
-    const TEMP_HIST_T *hist = sg_show_long ? &sg_hist_long : &sg_hist_short;
-    int16_t pts[HIST_LONG_LEN + 1];
-    uint32_t points = hist->max + 1;  // completed buckets + the current one on the right
-    uint32_t pad = hist->max - hist->len;
-    uint32_t i;
+    uint32_t points = hist->max + 1, pad = hist->max - hist->len, i;
 
     for (i = 0; i < points; i++) {
-        if (i < pad) {
-            pts[i] = TEMP_NONE;
-        } else if (i < hist->max) {
-            pts[i] = hist->val[i - pad];
-        } else {
-            pts[i] = __acc_avg(&hist->acc);
+        pts[i] = (i < pad) ? TEMP_NONE : (i < hist->max) ? hist->val[i - pad] : __acc_avg(&hist->acc);
+    }
+    return points;
+}
+
+/* Least-squares slope over the 1 h points: °C x10 per 5 min step. False if < 3 points. */
+static bool __trend(float *slope, int16_t *now)
+{
+    int16_t pts[HIST_SHORT_LEN + 1];
+    uint32_t n = __hist_points(&sg_hist_short, pts), i, cnt = 0;
+    float sx = 0, sy = 0, sxx = 0, sxy = 0, d;
+
+    for (i = 0; i < n; i++) {
+        if (TEMP_NONE == pts[i]) {
+            continue;
+        }
+        sx += i;
+        sy += pts[i];
+        sxx += (float)i * i;
+        sxy += (float)i * pts[i];
+        cnt++;
+        *now = pts[i];
+    }
+    d = cnt * sxx - sx * sx;
+    if (cnt < 3 || d == 0) {
+        return false;
+    }
+    *slope = (cnt * sxy - sx * sy) / d;
+    return true;
+}
+
+static void __show_trend(bool animate)
+{
+    int16_t pts[HIST_LONG_LEN + 1], now = 0, lo = INT16_MAX, hi = INT16_MIN;
+    uint32_t n = __hist_points(&sg_hist_long, pts), i;
+    float slope = 0;
+    bool ok = __trend(&slope, &now);
+
+    for (i = 0; i < n; i++) {
+        if (TEMP_NONE != pts[i]) {
+            lo = (pts[i] < lo) ? pts[i] : lo;
+            hi = (pts[i] > hi) ? pts[i] : hi;
         }
     }
-    ui_set_chart(pts, points, sg_show_long ? "24 h" : "1 h");
+    ui_show_trend(ok, (int16_t)(slope * 12), (int16_t)(now + slope * FORECAST_PTS), lo <= hi, lo, hi, animate);
+}
+
+static void __refresh_chart(bool animate)
+{
+    int16_t pts[HIST_LONG_LEN + 1 + FORECAST_PTS], fc[HIST_LONG_LEN + 1 + FORECAST_PTS];
+    UI_CHART_T c = {0};
+    uint32_t n, i;
+    int16_t now;
+    float slope;
+
+    if (VIEW_TREND == sg_view) {
+        __show_trend(animate);
+        return;
+    }
+    c.setpoint_x10 = sg_set.setpoint_x10;
+    c.min_set = sg_set.min_set;
+    c.max_set = sg_set.max_set;
+    c.min_x10 = sg_set.min_x10;
+    c.max_x10 = sg_set.max_x10;
+    c.vals = pts;
+
+    if (VIEW_24H == sg_view) {
+        c.name = "24 h";
+        c.n = __hist_points(&sg_hist_long, pts);
+        c.ghost = sg_yesterday;
+    } else {
+        /* 1 h + 30 min forecast continuing from the latest point */
+        c.name = "1 h";
+        n = __hist_points(&sg_hist_short, pts);
+        c.n = n + FORECAST_PTS;
+        for (i = 0; i < c.n; i++) {
+            fc[i] = TEMP_NONE;
+        }
+        for (i = n; i < c.n; i++) {
+            pts[i] = TEMP_NONE;
+        }
+        if (__trend(&slope, &now) && TEMP_NONE != pts[n - 1]) {
+            fc[n - 1] = pts[n - 1];
+            for (i = 1; i <= FORECAST_PTS; i++) {
+                fc[n - 1 + i] = (int16_t)(pts[n - 1] + slope * i);
+            }
+            c.forecast = fc;
+        }
+    }
+    ui_show_chart(&c, animate);
+}
+
+/* Yesterday's same hours from the local log (48 h): chart index i = today's hour i. */
+static void __yesterday_update(void)
+{
+    int16_t log48[THERMO_LOG_LEN];
+    int32_t n = (int32_t)thermo_log_recent(log48, THERMO_LOG_LEN), i, idx;
+
+    for (i = 0; i <= HIST_LONG_LEN; i++) {
+        idx = n - 2 * HIST_LONG_LEN + i;
+        sg_yesterday[i] = (idx >= 0 && idx < n) ? log48[idx] : TEMP_NONE;
+    }
 }
 
 #define STATUS_SHOW_MS 1000  // "sent OK" / the IP after connecting disappear after this long
@@ -266,7 +369,7 @@ static void __refresh_alarm(void)
 static void __refresh_all(void)
 {
     __refresh_values();
-    __refresh_chart();
+    __refresh_chart(false);
     __refresh_net();
     __refresh_thermostat();
     __refresh_alarm();
@@ -336,6 +439,10 @@ static void __demo_prefill(void)
         sg_hist_long.len = sg_hist_long.max;
         for (i = 0; i < sg_hist_long.max; i++) {
             sg_hist_long.val[i] = __demo_temp(t - (sg_hist_long.max - i) * (BUCKET_LONG_MS / 1000));
+        }
+        for (i = 0; i <= sg_hist_long.max; i++) {  // and a made-up yesterday
+            sg_yesterday[i] = (int16_t)(__demo_temp(t - (sg_hist_long.max - i) * (BUCKET_LONG_MS / 1000) - 86400) +
+                                        __sin1000(i * 997, 7000) / 250);
         }
     }
 }
@@ -442,7 +549,7 @@ static void __screen_wake(void)
     if (SCREEN_OFF == sg_screen) {
         char msg[NET_MSG_MAX];
 
-        sg_show_long = false;
+        sg_view_base = sg_view = VIEW_1H;
         __refresh_all();
         ui_blank(false);
         net_message_random(msg, sizeof(msg));
@@ -715,6 +822,7 @@ static void __main_task(void *arg)
     int16_t closed, restored[HIST_LONG_LEN];
     uint32_t n;
     int32_t motion_ema = 0;  // 0..1000
+    bool msg_now, msg_was = false;
     bool net_expired = false;
 
     (void)arg;
@@ -737,6 +845,7 @@ static void __main_task(void *arg)
     n = thermo_log_recent(restored, HIST_LONG_LEN);
     memcpy(sg_hist_long.val, restored, n * sizeof(restored[0]));
     sg_hist_long.len = (uint8_t)n;
+    __yesterday_update();
 
     settings_get(&sg_set, &sg_set_ver);
 
@@ -835,15 +944,13 @@ static void __main_task(void *arg)
                 ui_skip_intro();
             } else if (ui_ad_running()) {
                 ui_stop_ad();  // back to the (1 h) chart
-            } else if (!sg_show_long) {
-                sg_show_long = true;  // 1 h -> 24 h
-                chart_dirty = true;
-                __report("touch");    // test trigger: a tap sends the current reading
+            } else if (VIEW_TREND != sg_view) {
+                sg_view_base = sg_view + 1;  // next view now; the countdown restarts from it
+                __report("touch");           // test trigger: a tap sends the current reading
             } else {
                 char msg[NET_MSG_MAX];
 
-                sg_show_long = false;  // 24 h -> ad -> 1 h
-                __refresh_chart();
+                sg_view_base = VIEW_1H;  // trend -> ad -> 1 h
                 net_message_random(msg, sizeof(msg));
                 ui_play_ad(msg);
                 PR_NOTICE("ad: %s", msg);
@@ -852,6 +959,20 @@ static void __main_task(void *arg)
         if (SCREEN_ON == sg_screen) {
             __settings_step(was_on && gear);
         }
+
+        /* ---- chart view: steps on every 5 s of the countdown; redrawn after a message ---- */
+        msg_now = ui_intro_running() || ui_ad_running();
+        if (SCREEN_ON == sg_screen && !msg_now) {
+            uint32_t step = (uint32_t)(now - last_activity) / VIEW_STEP_MS;
+            int view = (sg_view_base + (int)(step > VIEW_COUNT - 1 ? VIEW_COUNT - 1 : step)) % VIEW_COUNT;
+
+            if (view != sg_view || msg_was) {
+                sg_view = view;
+                __refresh_chart(true);
+                chart_dirty = false;
+            }
+        }
+        msg_was = msg_now;
 
         /* ---- sensor ---- */
         if (now - last_read >= SENSOR_INTERVAL_MS) {
@@ -896,6 +1017,7 @@ static void __main_task(void *arg)
         if (__hist_tick(&sg_hist_long, now, &closed)) {
             chart_dirty = true;
             thermo_log_add(net_time_now(), TEMP_NONE != closed, closed, sg_data.humi_x10);
+            __yesterday_update();
         }
 
         net_st = net_report_status(NULL);
@@ -910,7 +1032,7 @@ static void __main_task(void *arg)
                 __refresh_values();
             }
             if (chart_dirty) {
-                __refresh_chart();
+                __refresh_chart(false);
             }
             if (thermo_dirty) {
                 __refresh_thermostat();

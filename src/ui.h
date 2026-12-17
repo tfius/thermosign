@@ -44,7 +44,22 @@ void ui_init(void);
 
 /* Main screen content */
 void ui_set_values(bool valid, int16_t temp_x10, uint16_t humi_x10, const char *error_text);
-void ui_set_chart(const int16_t *vals, uint32_t n, const char *range_name);  // TEMP_NONE = gap
+typedef struct {
+    const char *name;         // "1 h", "24 h"
+    const int16_t *vals;      // today, n points, TEMP_NONE = gap
+    const int16_t *ghost;     // yesterday (dim), n points or NULL
+    const int16_t *forecast;  // dim continuation, n points or NULL
+    uint32_t n;               // <= 32
+    int16_t setpoint_x10;     // dashed line
+    bool min_set, max_set;    // green band between the alarm limits
+    int16_t min_x10, max_x10;
+} UI_CHART_T;
+
+/* Chart view; @animate: the curve draws itself left to right. */
+void ui_show_chart(const UI_CHART_T *c, bool animate);
+/* Trend view: rate in °C/h x10, forecast in 30 min, 24 h range for the caption. */
+void ui_show_trend(bool valid, int16_t rate_x10, int16_t in30_x10, bool range_valid, int16_t lo_x10, int16_t hi_x10,
+                   bool animate);
 void ui_set_net_status(const char *text);
 void ui_set_setpoint(int16_t sp_x10, bool heating);
 void ui_set_alarm(UI_ALARM_E alarm, int16_t temp_x10, int16_t limit_x10, bool muted);
