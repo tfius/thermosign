@@ -872,6 +872,7 @@ static void __menu_show(void)
         vals[UI_MENU_LOCATION] = loc;
     }
     vals[UI_MENU_VISITORS] = sg_set.show_visitors ? "shown" : "hidden";
+    vals[UI_MENU_VISIT_SOUND] = sg_set.visitor_sound ? "on" : "off";
 
     __fmt_temp(sp, sizeof(sp), true, sg_set.setpoint_x10);
     __fmt_temp(mn, sizeof(mn), sg_set.min_set, sg_set.min_x10);
@@ -951,6 +952,16 @@ static void __menu_select(int item)
         TS_SETTINGS_T s = sg_set;
         s.show_visitors = !s.show_visitors;
         __settings_save(&s);
+        __menu_show();
+        return;
+    }
+    case UI_MENU_VISIT_SOUND: {
+        TS_SETTINGS_T s = sg_set;
+        s.visitor_sound = !s.visitor_sound;
+        __settings_save(&s);
+        if (s.visitor_sound) {
+            buzzer_chime();  // let them hear it
+        }
         __menu_show();
         return;
     }
@@ -1282,7 +1293,9 @@ static void __main_task(void *arg)
         }
 
         /* ---- visitors / today's stats; weather availability ---- */
-        tstats_motion(sg_motion, (uint32_t)now);
+        if (tstats_motion(sg_motion, (uint32_t)now) && sg_set.visitor_sound) {
+            buzzer_chime();  // ding-dong: a new visitor
+        }
         if (now - last_sec >= 1000) {
             NET_CONFIG_T c;
 

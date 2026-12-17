@@ -36,8 +36,8 @@ typedef struct {
 
 OPERATE_RET tstats_init(void);
 
-/** Call every main loop with the raw PIR level. */
-void tstats_motion(bool motion, uint32_t now_ms);
+/** Call every main loop with the raw PIR level. Returns true when a new visit was counted. */
+bool tstats_motion(bool motion, uint32_t now_ms);
 
 /** Call after every sensor read. */
 void tstats_sample(bool valid, int16_t temp_x10, bool heating, uint32_t elapsed_ms);

@@ -30,6 +30,7 @@ typedef enum {
     UI_MENU_TZ,
     UI_MENU_DST,
     UI_MENU_VISITORS,  // shown / hidden on the sign
+    UI_MENU_VISIT_SOUND,
     UI_MENU_LOCATION,  // read-only: set on the server
     UI_MENU_PIN,
     UI_MENU_CLOSE,

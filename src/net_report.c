@@ -219,6 +219,8 @@ static bool __parse_settings(cJSON *obj, TS_SETTINGS_T *s)
     s->max_x10 = s->max_set ? __to_x10(it->valuedouble) : 0;
     it = cJSON_GetObjectItemCaseSensitive(obj, "show_visitors");
     s->show_visitors = !cJSON_IsFalse(it);  // missing = shown
+    it = cJSON_GetObjectItemCaseSensitive(obj, "visitor_sound");
+    s->visitor_sound = !cJSON_IsFalse(it);  // missing = on
     it = cJSON_GetObjectItemCaseSensitive(obj, "pin");
     if (cJSON_IsString(it) && it->valuestring && 4 == strlen(it->valuestring)) {
         snprintf(s->pin, sizeof(s->pin), "%s", it->valuestring);
@@ -539,9 +541,9 @@ static void __push_settings(void)
     __fmt_x10(mx, sizeof(mx), st.max_set, st.max_x10);
     snprintf(json, sizeof(json),
              "{\"id\":\"%s\",\"settings\":{\"setpoint\":%s,\"temp_min\":%s,\"temp_max\":%s,\"pin\":\"%s\","
-             "\"log_ip\":\"%s\",\"msg_ip\":\"%s\",\"thermo_ip\":\"%s\",\"tz_min\":%d,\"dst\":%s,\"show_visitors\":%s}}",
+             "\"log_ip\":\"%s\",\"msg_ip\":\"%s\",\"thermo_ip\":\"%s\",\"tz_min\":%d,\"dst\":%s,\"show_visitors\":%s,\"visitor_sound\":%s}}",
              sg_id, sp, mn, mx, st.pin, st.log_ip, st.msg_ip, st.thermo_ip, st.tz_min, st.dst ? "true" : "false",
-             st.show_visitors ? "true" : "false");
+             st.show_visitors ? "true" : "false", st.visitor_sound ? "true" : "false");
 
     status = __http(st.thermo_ip, "POST", "/api/settings", json, &body);
     if (200 != status || NULL == body) {

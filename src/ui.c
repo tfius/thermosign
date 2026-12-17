@@ -545,7 +545,7 @@ static void __intro_final_state(void)
 
 static const char *const sg_menu_names[UI_MENU_COUNT] = {
     "Thermostat", "Alarm below", "Alarm above", "Log server", "Message server", "Thermostat server",
-    "Time", "Time zone", "Summer time", "Visitors", "Location", "PIN", "Close",
+    "Time", "Time zone", "Summer time", "Visitors", "Visitor sound", "Location", "PIN", "Close",
 };
 
 static void __menu_cb(lv_event_t *e)

@@ -3,7 +3,8 @@
  * @brief Alarm beeps on the board speaker.
  *
  * The codec runs at 16 kHz mono 16-bit (board config). A 2 kHz sine is exactly 8 samples
- * per period, so one precomputed frame can be replayed for the whole beep.
+ * per period, so one precomputed frame can be replayed for the whole beep. The chime is
+ * synthesised frame by frame: a sine from a table with a soft attack and a decaying envelope.
  */
 #include <string.h>
 
@@ -25,6 +26,34 @@ static uint8_t *sg_tone = NULL;
 static uint8_t *sg_silence = NULL;
 static THREAD_HANDLE sg_thrd = NULL;
 static volatile bool sg_on = false;
+static volatile bool sg_chime = false;
+static uint8_t *sg_frame = NULL;  // chime synthesis buffer
+
+static const int16_t sg_sine64[64] = {0, 1568, 3121, 4645, 6123, 7542, 8889, 10150, 11314, 12368, 13304, 14111, 14782, 15311, 15693, 15923, 16000, 15923, 15693, 15311, 14782, 14111, 13304, 12368, 11314, 10150, 8889, 7542, 6123, 4645, 3121, 1568, 0, -1568, -3121, -4645, -6123, -7542, -8889, -10150, -11314, -12368, -13304, -14111, -14782, -15311, -15693, -15923, -16000, -15923, -15693, -15311, -14782, -14111, -13304, -12368, -11314, -10150, -8889, -7542, -6123, -4645, -3121, -1568};
+
+/* One note: @hz for @ms, soft attack, quadratic decay. */
+static void __note(uint32_t hz, uint32_t ms)
+{
+    uint32_t rate = sg_info.sample_rate ? sg_info.sample_rate : 16000;
+    uint32_t total = rate * ms / 1000, n = sg_info.frame_size / 2, done = 0, i;
+    uint32_t phase = 0, inc = (uint32_t)(((uint64_t)hz << 32) / rate);
+    int16_t *s = (int16_t *)sg_frame;
+
+    while (done < total) {
+        for (i = 0; i < n; i++, done++) {
+            int32_t env = 0;
+            if (done < total) {
+                uint32_t a = rate / 200;  // 5 ms attack
+                int32_t rest = (int32_t)(total - done);
+                env = (done < a) ? (int32_t)(done * 256 / a) : 256;
+                env = env * rest / (int32_t)total * rest / (int32_t)total;  // decay
+            }
+            s[i] = (int16_t)(sg_sine64[phase >> 26] * env / 256);
+            phase += inc;
+        }
+        tdl_audio_play(sg_audio, sg_frame, sg_info.frame_size);
+    }
+}
 
 static void __mic_cb(TDL_AUDIO_FRAME_FORMAT_E type, TDL_AUDIO_STATUS_E status, uint8_t *data, uint32_t len)
 {
@@ -51,7 +80,13 @@ static void __buzzer_task(void *arg)
 
     for (;;) {
         if (!sg_on) {
-            tal_system_sleep(100);
+            if (sg_chime) {
+                sg_chime = false;
+                __note(1319, 220);  // E6 ...
+                __note(1047, 420);  // ... C6
+                __play(sg_silence, 60);
+            }
+            tal_system_sleep(50);
             continue;
         }
         for (i = 0; i < BEEPS_PER_BURST && sg_on; i++) {
@@ -84,7 +119,8 @@ OPERATE_RET buzzer_init(void)
 
     sg_tone = tkl_system_psram_malloc(sg_info.frame_size);
     sg_silence = tkl_system_psram_malloc(sg_info.frame_size);
-    if (NULL == sg_tone || NULL == sg_silence) {
+    sg_frame = tkl_system_psram_malloc(sg_info.frame_size);
+    if (NULL == sg_tone || NULL == sg_silence || NULL == sg_frame) {
         return OPRT_MALLOC_FAILED;
     }
     memset(sg_silence, 0, sg_info.frame_size);
@@ -98,6 +134,13 @@ OPERATE_RET buzzer_init(void)
     cfg.priority = THREAD_PRIO_2;
     cfg.thrdname = "buzzer";
     return tal_thread_create_and_start(&sg_thrd, NULL, NULL, __buzzer_task, NULL, &cfg);
+}
+
+void buzzer_chime(void)
+{
+    if (!sg_on && sg_frame) {
+        sg_chime = true;
+    }
 }
 
 void buzzer_alarm(bool on)

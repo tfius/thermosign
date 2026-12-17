@@ -17,6 +17,9 @@ OPERATE_RET buzzer_init(void);
 /** Start/stop the repeating alarm pattern (3 short beeps every ~2 s). */
 void buzzer_alarm(bool on);
 
+/** A soft two-tone "ding-dong" (new visitor). Skipped while the alarm sounds. */
+void buzzer_chime(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -77,8 +77,10 @@ OPERATE_RET tstats_init(void)
     return rt;
 }
 
-void tstats_motion(bool motion, uint32_t now_ms)
+bool tstats_motion(bool motion, uint32_t now_ms)
 {
+    bool visit = false;
+
     tal_mutex_lock(sg_mutex);
     if (motion && !sg_motion_prev) {
         if (0 == sg_motion_end || now_ms - sg_motion_end >= VISIT_GAP_MS) {
@@ -87,6 +89,7 @@ void tstats_motion(bool motion, uint32_t now_ms)
             sg_st.month++;
             sg_st.total++;
             sg_dirty = true;
+            visit = true;
             PR_NOTICE("visitor: today %u", (unsigned)sg_st.day);
         }
     } else if (!motion && sg_motion_prev) {
@@ -94,6 +97,7 @@ void tstats_motion(bool motion, uint32_t now_ms)
     }
     sg_motion_prev = motion;
     tal_mutex_unlock(sg_mutex);
+    return visit;
 }
 
 void tstats_sample(bool valid, int16_t temp_x10, bool heating, uint32_t elapsed_ms)
