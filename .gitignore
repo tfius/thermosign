@@ -1,0 +1,16 @@
+# Local credentials (template: src/secrets.example.h)
+src/secrets.h
+
+# Build output
+.build/
+dist/
+
+# Server runtime data
+server/state.json
+server/readings.jsonl
+server/*.tmp
+
+# Python / OS
+__pycache__/
+*.pyc
+.DS_Store

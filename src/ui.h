@@ -1,0 +1,99 @@
+/**
+ * @file ui.h
+ * @brief ThermoSign screen (LVGL). All functions are thread-safe (they take the LVGL lock).
+ */
+#ifndef __UI_H__
+#define __UI_H__
+
+#include "tuya_cloud_types.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum {
+    UI_ALARM_NONE = 0,
+    UI_ALARM_HIGH,
+    UI_ALARM_LOW,
+} UI_ALARM_E;
+
+typedef enum {
+    UI_MENU_THERMOSTAT = 0,
+    UI_MENU_MIN,
+    UI_MENU_MAX,
+    UI_MENU_LOG_IP,
+    UI_MENU_MSG_IP,
+    UI_MENU_THERMO_IP,
+    UI_MENU_PIN,
+    UI_MENU_CLOSE,
+    UI_MENU_COUNT
+} UI_MENU_E;
+
+typedef enum {
+    UI_ENTRY_PIN = 0,  // 4 digits, shown as *, submits on the 4th digit
+    UI_ENTRY_IP,       // digits and '.', submit with the check button
+} UI_ENTRY_E;
+
+typedef enum {
+    UI_RESULT_NONE = 0,
+    UI_RESULT_OK,
+    UI_RESULT_CANCEL,
+} UI_RESULT_E;
+
+void ui_init(void);
+
+/* Main screen content */
+void ui_set_values(bool valid, int16_t temp_x10, uint16_t humi_x10, const char *error_text);
+void ui_set_chart(const int16_t *vals, uint32_t n, const char *range_name);  // TEMP_NONE = gap
+void ui_set_net_status(const char *text);
+void ui_set_setpoint(int16_t sp_x10, bool heating);
+void ui_set_alarm(UI_ALARM_E alarm, int16_t temp_x10, int16_t limit_x10, bool muted);
+
+/* Wake-up sequence: big temperature -> shrink -> message marquee -> chart */
+void ui_play_intro(const char *message);
+bool ui_intro_running(void);
+void ui_skip_intro(void);
+
+/* Fade-out: the temperature grows back to the middle (the rest dissolves), stays a moment and
+ * dissolves too; ui_outro_ms() long. ui_restore_main() animates back from wherever it got to. */
+void ui_play_outro(void);
+uint32_t ui_outro_ms(void);
+void ui_restore_main(void);
+
+/* Ad: scroll a message once in the chart area, then the chart comes back */
+void ui_play_ad(const char *message);
+bool ui_ad_running(void);
+void ui_stop_ad(void);
+
+/* Settings: gear icon -> PIN -> menu -> editors */
+bool ui_take_gear(void);
+
+void ui_menu_show(const char *values[UI_MENU_COUNT]);
+int ui_take_menu(void);  // UI_MENU_E, or -1
+
+void ui_entry_show(UI_ENTRY_E mode, const char *title, const char *initial);
+void ui_entry_title(const char *title);  // feedback ("Wrong PIN"); also clears the input
+UI_RESULT_E ui_take_entry(char *out, size_t len);
+
+void ui_editor_show(const char *title, int16_t value_x10, int16_t min_x10, int16_t max_x10, int16_t step_x10,
+                    bool allow_off, bool off);
+void ui_editor_title(const char *title);
+UI_RESULT_E ui_take_editor(int16_t *value_x10, bool *off);
+
+void ui_close_overlays(void);
+
+/* Screen power */
+void ui_blank(bool blank);  // hide/show all content (black = AMOLED pixels off)
+void ui_set_countdown(uint32_t permille);  // edge arc: 1000 = full, 0 = about to fade
+void ui_set_motion(uint32_t permille);  // motion eye: 0 = none (near black) .. 1000 = lots (orange)
+void ui_set_brightness(uint8_t brightness);  // only when nothing animates: shares the QSPI bus with frames
+
+/* Touch */
+uint32_t ui_inactive_ms(void);  // ms since the last touch
+bool ui_take_tap(void);         // tap on the main screen background
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* __UI_H__ */

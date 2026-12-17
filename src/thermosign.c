@@ -1,0 +1,996 @@
+/**
+ * @file thermosign.c
+ * @brief ThermoSign: smart temperature sign on the Waveshare T5-E1 1.75" AMOLED.
+ *
+ * - Shows temperature/humidity (SHT40, DHT11 fallback), a thermostat setpoint and a chart.
+ * - On wake-up: big temperature -> shrinks -> a message from the server scrolls -> chart.
+ * - Screen stays on 15 s after the last touch/button; then it fades out (the temperature grows
+ *   back to the middle as it dissolves). The motion sensor is ignored while the screen is on and
+ *   listened to again once it starts fading: motion then brings it back (a "heartbeat"), or
+ *   wakes it up when it is off.
+ * - Tapping the chart cycles: 1 h -> 24 h -> a random ad from the server -> 1 h ...
+ * - Settings (gear icon, PIN): thermostat setpoint, alarm limits, server addresses, PIN.
+ *   Synced with the thermostat server per device ID (see settings.h). "HEAT" = simulated
+ *   heating demand (temperature below the setpoint).
+ * - Alarm: temperature outside min/max -> red banner + beeps; tap to mute.
+ * - Hourly averages go to a local log in flash and are delivered to the server (later, if
+ *   offline). Every tap on the background also sends the current reading.
+ *
+ * Wiring (header H3):
+ *   SHT40    VCC -> pin 3 (3V3), GND -> pin 2, SCL  -> pin 4 (IO14), SDA -> pin 5 (IO15)
+ *   HC-SR501 VCC -> pin 1 (5V),  GND -> pin 2, OUT  -> pin 7 (IO17)
+ *   DHT11 (only used if no SHT40 answers): DATA -> pin 8 (IO47), VCC -> 3V3, GND -> GND
+ */
+#include <stdlib.h>
+#include <string.h>
+
+#include "tuya_cloud_types.h"
+
+#include "tal_api.h"
+#include "tal_kv.h"
+#include "tkl_output.h"
+#include "tkl_gpio.h"
+#include "tkl_system.h"
+
+#include "board_com_api.h"
+#include "tdl_button_manage.h"
+
+#include "app_config.h"
+#include "buzzer.h"
+#include "dht11.h"
+#include "net_report.h"
+#include "settings.h"
+#include "sht40.h"
+#include "thermo_log.h"
+#include "ui.h"
+
+/***********************************************************
+*************************micro define***********************
+***********************************************************/
+#define DHT11_PIN           TUYA_GPIO_NUM_47
+#define PIR_PIN             TUYA_GPIO_NUM_17
+#define PWR_BUTTON_PIN      TUYA_GPIO_NUM_18  // owned by the board (long press = power off), we only read it
+#define SHT40_I2C_PORT      TUYA_I2C_NUM_1    // hardware I2C1 is available on IO14/IO15
+#define SHT40_SCL_PIN       TUYA_GPIO_NUM_14
+#define SHT40_SDA_PIN       TUYA_GPIO_NUM_15
+
+#define LOOP_PERIOD_MS      100
+#define SENSOR_INTERVAL_MS  (2 * 1000)
+#define SCREEN_TIMEOUT_MS   (15 * 1000)
+#define SCREEN_BRIGHTNESS   100
+#define DHT11_FAILS_BEFORE_BACKOFF 5
+#define DHT11_BACKOFF_MS    (30 * 1000)  // then probe for a DHT11 only this often
+#define SETTINGS_IDLE_MS    (30 * 1000)  // settings close after this long without a touch
+
+#define HEAT_HYST_X10       3  // heating on below setpoint-0.3, off above setpoint+0.3
+#define ALARM_HYST_X10      3  // alarm clears 0.3 °C back inside the limit
+
+#define BUCKET_SHORT_MS     (5 * 60 * 1000)
+#define BUCKET_LONG_MS      (60 * 60 * 1000)
+#define HIST_SHORT_LEN      12  // 12 x 5 min = 1 h
+#define HIST_LONG_LEN       24  // 24 x 1 h  = 24 h
+
+/***********************************************************
+***********************typedef define***********************
+***********************************************************/
+typedef enum {
+    SCREEN_ON = 0,
+    SCREEN_FADING,
+    SCREEN_OFF,
+} SCREEN_STATE_E;
+
+typedef enum {
+    MODE_NORMAL = 0,
+    MODE_PIN,        // PIN check before the menu
+    MODE_MENU,
+    MODE_EDIT_NUM,   // setpoint / alarm limit
+    MODE_EDIT_IP,
+    MODE_PIN_NEW1,
+    MODE_PIN_NEW2,
+} UI_MODE_E;
+
+typedef struct {
+    int32_t sum;
+    uint32_t cnt;
+} TEMP_ACC_T;
+
+typedef struct {
+    int16_t val[HIST_LONG_LEN];  // completed buckets, oldest first
+    uint8_t len;
+    uint8_t max;
+    TEMP_ACC_T acc;       // current (unfinished) bucket
+    SYS_TIME_T start_ms;  // start of current bucket
+    uint32_t bucket_ms;
+} TEMP_HIST_T;
+
+/***********************************************************
+***********************variable define**********************
+***********************************************************/
+static THREAD_HANDLE sg_main_thrd = NULL;
+static TDL_BUTTON_HANDLE sg_button_hdl = NULL;
+static volatile bool sg_button_evt = false;
+
+static TEMP_HIST_T sg_hist_short;
+static TEMP_HIST_T sg_hist_long;
+static bool sg_show_long = false;  // chart view; the next tap after 24 h plays an ad
+static SCREEN_STATE_E sg_screen = SCREEN_OFF;
+
+static DHT11_DATA_T sg_data = {0};
+static OPERATE_RET sg_data_rt = OPRT_TIMEOUT;
+static const char *sg_sensor_name = "none";
+static bool sg_motion = false;
+
+static TS_SETTINGS_T sg_set;
+static uint32_t sg_set_ver = 0;
+static bool sg_heating = false;
+static UI_ALARM_E sg_alarm = UI_ALARM_NONE;
+static bool sg_alarm_muted = false;
+
+static UI_MODE_E sg_mode = MODE_NORMAL;
+static int sg_edit_item = 0;
+static char sg_new_pin[SETTINGS_PIN_LEN + 1];
+
+/***********************************************************
+***********************function define**********************
+***********************************************************/
+static bool __data_valid(void)
+{
+    return OPRT_OK == sg_data_rt;
+}
+
+static void __fmt_temp(char *buf, size_t len, bool valid, int32_t v)
+{
+    if (!valid) {
+        snprintf(buf, len, "OFF");
+        return;
+    }
+    snprintf(buf, len, "%s%d.%d°", (v < 0) ? "-" : "", (int)(abs(v) / 10), (int)(abs(v) % 10));
+}
+
+/* ---------------- temperature history ---------------- */
+
+static void __hist_init(TEMP_HIST_T *hist, uint8_t max, uint32_t bucket_ms, SYS_TIME_T now)
+{
+    memset(hist, 0, sizeof(*hist));
+    hist->max = max;
+    hist->bucket_ms = bucket_ms;
+    hist->start_ms = now;
+}
+
+static int16_t __acc_avg(const TEMP_ACC_T *acc)
+{
+    return acc->cnt ? (int16_t)(acc->sum / (int32_t)acc->cnt) : TEMP_NONE;
+}
+
+static void __hist_add(TEMP_HIST_T *hist, int16_t temp_x10)
+{
+    hist->acc.sum += temp_x10;
+    hist->acc.cnt++;
+}
+
+/* Close finished buckets. Returns true if one closed; *closed gets the last closed average. */
+static bool __hist_tick(TEMP_HIST_T *hist, SYS_TIME_T now, int16_t *closed)
+{
+    bool changed = false;
+
+    while (now - hist->start_ms >= hist->bucket_ms) {
+        if (hist->len < hist->max) {
+            hist->len++;
+        } else {
+            memmove(&hist->val[0], &hist->val[1], (hist->max - 1) * sizeof(hist->val[0]));
+        }
+        hist->val[hist->len - 1] = __acc_avg(&hist->acc);
+        if (closed) {
+            *closed = hist->val[hist->len - 1];
+        }
+        memset(&hist->acc, 0, sizeof(hist->acc));
+        hist->start_ms += hist->bucket_ms;
+        changed = true;
+    }
+    return changed;
+}
+
+/* ---------------- UI refresh helpers ---------------- */
+
+static void __refresh_values(void)
+{
+    ui_set_values(__data_valid(), sg_data.temp_x10, sg_data.humi_x10, "no sensor");
+}
+
+static void __refresh_chart(void)
+{
+    const TEMP_HIST_T *hist = sg_show_long ? &sg_hist_long : &sg_hist_short;
+    int16_t pts[HIST_LONG_LEN + 1];
+    uint32_t points = hist->max + 1;  // completed buckets + the current one on the right
+    uint32_t pad = hist->max - hist->len;
+    uint32_t i;
+
+    for (i = 0; i < points; i++) {
+        if (i < pad) {
+            pts[i] = TEMP_NONE;
+        } else if (i < hist->max) {
+            pts[i] = hist->val[i - pad];
+        } else {
+            pts[i] = __acc_avg(&hist->acc);
+        }
+    }
+    ui_set_chart(pts, points, sg_show_long ? "24 h" : "1 h");
+}
+
+#define STATUS_SHOW_MS 1000  // "sent OK" / the IP after connecting disappear after this long
+
+static SYS_TIME_T sg_net_changed = 0;
+
+static void __refresh_net(void)
+{
+    const char *ip = NULL;
+    char buf[48];
+    NET_STATUS_E st = net_report_status(&ip);
+
+    if ((NET_ST_CONNECTED == st || NET_ST_SENT_OK == st) &&
+        tal_system_get_millisecond() - sg_net_changed >= STATUS_SHOW_MS) {
+        ui_set_net_status("");  // all good: keep the top clean
+        return;
+    }
+    switch (st) {
+    case NET_ST_CONNECTING:
+        snprintf(buf, sizeof(buf), "WiFi connecting...");
+        break;
+    case NET_ST_CONNECTED:
+        snprintf(buf, sizeof(buf), "WiFi %s", ip ? ip : "");
+        break;
+    case NET_ST_SENDING:
+        snprintf(buf, sizeof(buf), "sending...");
+        break;
+    case NET_ST_SENT_OK:
+        snprintf(buf, sizeof(buf), "sent OK");
+        break;
+    default:
+        snprintf(buf, sizeof(buf), "send failed");
+        break;
+    }
+    ui_set_net_status(buf);
+}
+
+static void __refresh_thermostat(void)
+{
+    ui_set_setpoint(sg_set.setpoint_x10, sg_heating);
+}
+
+static void __refresh_alarm(void)
+{
+    int16_t limit = (UI_ALARM_HIGH == sg_alarm) ? sg_set.max_x10 : sg_set.min_x10;
+    ui_set_alarm(sg_alarm, sg_data.temp_x10, limit, sg_alarm_muted);
+}
+
+static void __refresh_all(void)
+{
+    __refresh_values();
+    __refresh_chart();
+    __refresh_net();
+    __refresh_thermostat();
+    __refresh_alarm();
+}
+
+/* ---------------- reporting ---------------- */
+
+static void __report(const char *reason)
+{
+    NET_REPORT_T rep = {
+        .reason = reason,
+        .temp_valid = __data_valid(),
+        .temp_x10 = sg_data.temp_x10,
+        .humi_x10 = sg_data.humi_x10,
+        .motion = sg_motion,
+        .sensor = sg_sensor_name,
+        .setpoint_x10 = sg_set.setpoint_x10,
+        .heating = sg_heating,
+        .alarm = (UI_ALARM_HIGH == sg_alarm) ? "high" : (UI_ALARM_LOW == sg_alarm) ? "low" : "none",
+    };
+    net_report_send(&rep);
+}
+
+/* ---------------- sensor ---------------- */
+
+#if DEMO_WHEN_NO_SENSOR
+/* ---- demo data (no sensor connected): 19-21 °C daily wave + small swings + noise ---- */
+
+static int32_t __sin1000(uint32_t phase, uint32_t period)  // 1000 * sin(2*pi*phase/period)
+{
+    static const int16_t tbl[64] = {0, 98, 195, 290, 383, 471, 556, 634, 707, 773, 831, 882, 924, 957, 981, 995, 1000, 995, 981, 957, 924, 882, 831, 773, 707, 634, 556, 471, 383, 290, 195, 98, 0, -98, -195, -290, -383, -471, -556, -634, -707, -773, -831, -882, -924, -957, -981, -995, -1000, -995, -981, -957, -924, -882, -831, -773, -707, -634, -556, -471, -383, -290, -195, -98};
+    uint32_t p = (uint32_t)(((uint64_t)(phase % period) * 64 * 256) / period);  // 8.8 fixed point index
+    int32_t a = tbl[(p >> 8) & 63], b = tbl[((p >> 8) + 1) & 63];
+
+    return a + (b - a) * (int32_t)(p & 0xFF) / 256;
+}
+
+static uint32_t __demo_now_s(void)
+{
+    return (uint32_t)(tal_system_get_millisecond() / 1000) + 14 * 3600;  // start "in the afternoon"
+}
+
+static int16_t __demo_temp(uint32_t t)
+{
+    return (int16_t)(200 + __sin1000(t + 18 * 3600, 24 * 3600) / 100   // +-1.0 °C over the day
+                     + __sin1000(t, 37 * 60) / 333);                     // +-0.3 °C every ~37 min
+}
+
+static void __demo_sample(DHT11_DATA_T *out)
+{
+    uint32_t t = __demo_now_s();
+
+    out->temp_x10 = (int16_t)(__demo_temp(t) + tkl_system_get_random(3) - 1);  // +-0.1 noise
+    out->humi_x10 = (uint16_t)(450 - __sin1000(t + 18 * 3600, 24 * 3600) / 20);
+}
+
+/* Fill the chart with a made-up past so it shows something right away. */
+static void __demo_prefill(void)
+{
+    uint32_t t = __demo_now_s(), i;
+
+    sg_hist_short.len = sg_hist_short.max;
+    for (i = 0; i < sg_hist_short.max; i++) {
+        sg_hist_short.val[i] = __demo_temp(t - (sg_hist_short.max - i) * (BUCKET_SHORT_MS / 1000));
+    }
+    if (0 == sg_hist_long.len) {  // keep a real 24 h history from the local log
+        sg_hist_long.len = sg_hist_long.max;
+        for (i = 0; i < sg_hist_long.max; i++) {
+            sg_hist_long.val[i] = __demo_temp(t - (sg_hist_long.max - i) * (BUCKET_LONG_MS / 1000));
+        }
+    }
+}
+#endif
+
+/* Prefer SHT40; fall back to DHT11 (and demo data, if enabled). Checked on every read, so a
+ * sensor can be plugged in live. */
+static OPERATE_RET __sensor_read(DHT11_DATA_T *out)
+{
+    const char *name = "none";
+    OPERATE_RET rt;
+
+    static uint32_t dht_fails = 0;
+    static SYS_TIME_T dht_last_try = 0;
+    SYS_TIME_T now = tal_system_get_millisecond();
+
+    rt = sht40_read(SHT40_I2C_PORT, &out->temp_x10, &out->humi_x10);
+    if (OPRT_OK == rt) {
+        name = "sht40";
+    } else if (dht_fails < DHT11_FAILS_BEFORE_BACKOFF || now - dht_last_try >= DHT11_BACKOFF_MS) {
+        /* the DHT11 read briefly masks interrupts, so don't keep probing for one that isn't there */
+        dht_last_try = now;
+        rt = dht11_read(DHT11_PIN, out);
+        if (OPRT_OK == rt) {
+            name = "dht11";
+            dht_fails = 0;
+        } else {
+            dht_fails++;
+        }
+    }
+#if DEMO_WHEN_NO_SENSOR
+    if (OPRT_OK != rt) {
+        __demo_sample(out);
+        name = "demo";
+        rt = OPRT_OK;
+    }
+#endif
+    if (name != sg_sensor_name) {
+        PR_NOTICE("sensor: %s", name);
+        sg_sensor_name = name;
+    }
+    return rt;
+}
+
+/* ---------------- thermostat & alarm ---------------- */
+
+/* Returns true if the heating state changed. */
+static bool __thermostat_update(void)
+{
+    bool heat = sg_heating;
+
+    if (!__data_valid()) {
+        heat = false;
+    } else if (sg_heating && sg_data.temp_x10 >= sg_set.setpoint_x10 + HEAT_HYST_X10) {
+        heat = false;
+    } else if (!sg_heating && sg_data.temp_x10 <= sg_set.setpoint_x10 - HEAT_HYST_X10) {
+        heat = true;
+    }
+    if (heat != sg_heating) {
+        sg_heating = heat;
+        PR_NOTICE("thermostat: heating %s", heat ? "ON" : "off");
+        return true;
+    }
+    return false;
+}
+
+/* Returns true if the alarm state changed. */
+static bool __alarm_update(void)
+{
+    UI_ALARM_E a = UI_ALARM_NONE;
+    int16_t t = sg_data.temp_x10;
+
+    if (__data_valid()) {
+        if (sg_set.max_set && (t > sg_set.max_x10 || (UI_ALARM_HIGH == sg_alarm && t > sg_set.max_x10 - ALARM_HYST_X10))) {
+            a = UI_ALARM_HIGH;
+        } else if (sg_set.min_set &&
+                   (t < sg_set.min_x10 || (UI_ALARM_LOW == sg_alarm && t < sg_set.min_x10 + ALARM_HYST_X10))) {
+            a = UI_ALARM_LOW;
+        }
+    }
+    if (a == sg_alarm) {
+        return false;
+    }
+
+    sg_alarm = a;
+    sg_alarm_muted = false;
+    buzzer_alarm(UI_ALARM_NONE != a);
+    PR_NOTICE("alarm: %s", (UI_ALARM_HIGH == a) ? "HIGH" : (UI_ALARM_LOW == a) ? "LOW" : "cleared");
+    __report((UI_ALARM_HIGH == a) ? "alarm_high" : (UI_ALARM_LOW == a) ? "alarm_low" : "alarm_clear");
+    return true;
+}
+
+/* ---------------- screen power ---------------- */
+
+/* The screen is never dimmed with the backlight: brightness commands share the QSPI bus with
+ * frame transfers, and one landing mid-frame during an animation can leave the CO5300 dark.
+ * "Off" is an all-black frame instead (AMOLED black = pixels off). */
+
+static void __screen_wake(void)
+{
+    if (SCREEN_ON == sg_screen) {
+        return;
+    }
+    if (SCREEN_OFF == sg_screen) {
+        char msg[NET_MSG_MAX];
+
+        sg_show_long = false;
+        __refresh_all();
+        ui_blank(false);
+        net_message_random(msg, sizeof(msg));
+        ui_play_intro(msg);
+        net_config_refresh();  // pick up new messages / settings from the server
+        tal_system_sleep(60);  // let LVGL draw the first frame before lighting up
+    } else {
+        ui_restore_main();  // woken up during the fade-out
+    }
+    sg_screen = SCREEN_ON;
+    PR_NOTICE("screen on");
+}
+
+static void __screen_off(void)
+{
+    /* CO5300 minimum brightness is not fully dark, so also blank the content (black = pixels off). */
+    if (MODE_NORMAL != sg_mode) {
+        ui_close_overlays();
+        sg_mode = MODE_NORMAL;
+    }
+    ui_skip_intro();
+    ui_stop_ad();
+    ui_blank(true);
+    sg_screen = SCREEN_OFF;
+    PR_NOTICE("screen off");
+}
+
+static void __screen_fade_step(uint32_t elapsed_ms)
+{
+    if (elapsed_ms >= ui_outro_ms()) {
+        __screen_off();
+    }
+}
+
+/* ---------------- buttons ---------------- */
+
+static void __button_cb(char *name, TDL_BUTTON_TOUCH_EVENT_E event, void *argc)
+{
+    (void)name;
+    (void)event;
+    (void)argc;
+    sg_button_evt = true;
+}
+
+static void __button_init(void)
+{
+    /* The board registers the user button (IO12) hardware but does not create it. */
+    TDL_BUTTON_CFG_T cfg = {.long_start_valid_time = 3000,
+                            .long_keep_timer = 1000,
+                            .button_debounce_time = 50,
+                            .button_repeat_valid_count = 2,
+                            .button_repeat_valid_time = 500};
+
+    if (OPRT_OK != tdl_button_create(BUTTON_NAME, &cfg, &sg_button_hdl)) {
+        PR_ERR("button %s create failed", BUTTON_NAME);
+        return;
+    }
+    tdl_button_event_register(sg_button_hdl, TDL_BUTTON_PRESS_DOWN, __button_cb);
+    tdl_button_event_register(sg_button_hdl, TDL_BUTTON_LONG_PRESS_HOLD, __button_cb);
+}
+
+/* ---------------- settings flow ---------------- */
+
+static void __menu_show(void)
+{
+    static char sp[16], mn[16], mx[16];
+    const char *vals[UI_MENU_COUNT] = {0};
+
+    __fmt_temp(sp, sizeof(sp), true, sg_set.setpoint_x10);
+    __fmt_temp(mn, sizeof(mn), sg_set.min_set, sg_set.min_x10);
+    __fmt_temp(mx, sizeof(mx), sg_set.max_set, sg_set.max_x10);
+    vals[UI_MENU_THERMOSTAT] = sp;
+    vals[UI_MENU_MIN] = mn;
+    vals[UI_MENU_MAX] = mx;
+    vals[UI_MENU_LOG_IP] = sg_set.log_ip;
+    vals[UI_MENU_MSG_IP] = sg_set.msg_ip;
+    vals[UI_MENU_THERMO_IP] = sg_set.thermo_ip;
+    vals[UI_MENU_PIN] = "****";
+    ui_menu_show(vals);
+    sg_mode = MODE_MENU;
+}
+
+static void __settings_close(void)
+{
+    ui_close_overlays();
+    sg_mode = MODE_NORMAL;
+}
+
+static char *__ip_field(TS_SETTINGS_T *s, int item)
+{
+    return (UI_MENU_LOG_IP == item) ? s->log_ip : (UI_MENU_MSG_IP == item) ? s->msg_ip : s->thermo_ip;
+}
+
+static void __settings_save(const TS_SETTINGS_T *s)
+{
+    settings_set(s);
+    net_settings_changed();
+    settings_get(&sg_set, NULL);  // the main loop picks up the version change
+}
+
+static void __menu_select(int item)
+{
+    static const char *const ip_titles[] = {"Log server IP", "Message server IP", "Thermostat server IP"};
+
+    switch (item) {
+    case UI_MENU_THERMOSTAT:
+        ui_editor_show("Thermostat", sg_set.setpoint_x10, SETPOINT_MIN_X10, SETPOINT_MAX_X10, SETPOINT_STEP_X10, false,
+                       false);
+        break;
+    case UI_MENU_MIN:
+        ui_editor_show("Alarm below", sg_set.min_set ? sg_set.min_x10 : ALARM_DEFAULT_MIN_X10, ALARM_RANGE_MIN_X10,
+                       ALARM_RANGE_MAX_X10, SETPOINT_STEP_X10, true, !sg_set.min_set);
+        break;
+    case UI_MENU_MAX:
+        ui_editor_show("Alarm above", sg_set.max_set ? sg_set.max_x10 : ALARM_DEFAULT_MAX_X10, ALARM_RANGE_MIN_X10,
+                       ALARM_RANGE_MAX_X10, SETPOINT_STEP_X10, true, !sg_set.max_set);
+        break;
+    case UI_MENU_LOG_IP:
+    case UI_MENU_MSG_IP:
+    case UI_MENU_THERMO_IP:
+        ui_entry_show(UI_ENTRY_IP, ip_titles[item - UI_MENU_LOG_IP], __ip_field(&sg_set, item));
+        sg_edit_item = item;
+        sg_mode = MODE_EDIT_IP;
+        return;
+    case UI_MENU_PIN:
+        ui_entry_show(UI_ENTRY_PIN, "New PIN", "");
+        sg_mode = MODE_PIN_NEW1;
+        return;
+    default:
+        __settings_close();
+        return;
+    }
+    sg_edit_item = item;
+    sg_mode = MODE_EDIT_NUM;
+}
+
+/* Drive the settings screens. Called every loop while the screen is on. */
+static void __settings_step(bool gear)
+{
+    char buf[SETTINGS_IP_LEN + 4];
+    TS_SETTINGS_T s;
+    UI_RESULT_E r;
+    int16_t v;
+    bool off;
+    int item;
+
+    if (MODE_NORMAL == sg_mode) {
+        if (gear) {
+            ui_skip_intro();
+            ui_entry_show(UI_ENTRY_PIN, "Enter PIN", "");
+            sg_mode = MODE_PIN;
+        }
+        return;
+    }
+    if (ui_inactive_ms() >= SETTINGS_IDLE_MS) {
+        __settings_close();
+        return;
+    }
+
+    switch (sg_mode) {
+    case MODE_PIN:
+        r = ui_take_entry(buf, sizeof(buf));
+        if (UI_RESULT_OK == r) {
+            if (0 == strcmp(buf, sg_set.pin)) {
+                __menu_show();
+            } else {
+                PR_NOTICE("wrong PIN");
+                ui_entry_title("Wrong PIN, try again");
+            }
+        } else if (UI_RESULT_CANCEL == r) {
+            __settings_close();
+        }
+        break;
+
+    case MODE_MENU:
+        item = ui_take_menu();
+        if (item >= 0) {
+            __menu_select(item);
+        }
+        break;
+
+    case MODE_EDIT_NUM:
+        r = ui_take_editor(&v, &off);
+        if (UI_RESULT_CANCEL == r) {
+            __menu_show();
+        } else if (UI_RESULT_OK == r) {
+            s = sg_set;
+            if (UI_MENU_THERMOSTAT == sg_edit_item) {
+                s.setpoint_x10 = v;
+            } else if (UI_MENU_MIN == sg_edit_item) {
+                s.min_set = !off;
+                s.min_x10 = off ? s.min_x10 : v;
+            } else {
+                s.max_set = !off;
+                s.max_x10 = off ? s.max_x10 : v;
+            }
+            if (s.min_set && s.max_set && s.min_x10 >= s.max_x10) {
+                ui_editor_title("Below must be < above");
+                break;
+            }
+            __settings_save(&s);
+            __menu_show();
+        }
+        break;
+
+    case MODE_EDIT_IP:
+        r = ui_take_entry(buf, sizeof(buf));
+        if (UI_RESULT_CANCEL == r) {
+            __menu_show();
+        } else if (UI_RESULT_OK == r) {
+            if (!settings_ip_valid(buf)) {
+                ui_entry_title("Invalid IP, e.g. 172.20.10.4");
+                break;
+            }
+            s = sg_set;
+            snprintf(__ip_field(&s, sg_edit_item), SETTINGS_IP_LEN, "%s", buf);
+            PR_NOTICE("server %d -> %s", sg_edit_item, buf);
+            __settings_save(&s);
+            net_config_refresh();
+            __menu_show();
+        }
+        break;
+
+    case MODE_PIN_NEW1:
+        r = ui_take_entry(buf, sizeof(buf));
+        if (UI_RESULT_CANCEL == r) {
+            __menu_show();
+        } else if (UI_RESULT_OK == r) {
+            snprintf(sg_new_pin, sizeof(sg_new_pin), "%s", buf);
+            ui_entry_show(UI_ENTRY_PIN, "Repeat new PIN", "");
+            sg_mode = MODE_PIN_NEW2;
+        }
+        break;
+
+    case MODE_PIN_NEW2:
+        r = ui_take_entry(buf, sizeof(buf));
+        if (UI_RESULT_CANCEL == r) {
+            __menu_show();
+        } else if (UI_RESULT_OK == r) {
+            if (0 == strcmp(buf, sg_new_pin)) {
+                s = sg_set;
+                snprintf(s.pin, sizeof(s.pin), "%s", sg_new_pin);
+                __settings_save(&s);
+                PR_NOTICE("PIN changed");
+                __menu_show();
+            } else {
+                ui_entry_show(UI_ENTRY_PIN, "No match. New PIN", "");
+                sg_mode = MODE_PIN_NEW1;
+            }
+        }
+        break;
+
+    default:
+        __settings_close();
+        break;
+    }
+}
+
+/* ---------------- main loop ---------------- */
+
+static void __main_task(void *arg)
+{
+    SYS_TIME_T now, last_activity, last_read;
+    TUYA_GPIO_LEVEL_E pir = TUYA_GPIO_LEVEL_LOW, pwr_btn = TUYA_GPIO_LEVEL_HIGH;
+    NET_STATUS_E net_st, net_st_prev = NET_ST_CONNECTING;
+    TS_SETTINGS_T set;
+    uint32_t set_ver;
+    bool tap, gear, button, motion_start, activity, was_on, first_read = true;
+    bool values_dirty, chart_dirty, thermo_dirty, alarm_dirty;
+    int16_t closed, restored[HIST_LONG_LEN];
+    uint32_t n;
+    int32_t motion_ema = 0;  // 0..1000
+    bool net_expired = false;
+
+    (void)arg;
+
+    TUYA_GPIO_BASE_CFG_T pir_cfg = {
+        .mode = TUYA_GPIO_PULLDOWN, .direct = TUYA_GPIO_INPUT, .level = TUYA_GPIO_LEVEL_LOW};
+    tkl_gpio_init(PIR_PIN, &pir_cfg);
+    dht11_init(DHT11_PIN);
+    if (OPRT_OK != sht40_init(SHT40_I2C_PORT, SHT40_SCL_PIN, SHT40_SDA_PIN)) {
+        PR_ERR("I2C%d init failed", SHT40_I2C_PORT);
+    }
+
+    now = tal_system_get_millisecond();
+    last_activity = now;
+    last_read = now - SENSOR_INTERVAL_MS + 1500;  // first read ~1.5 s after power-up
+    __hist_init(&sg_hist_short, HIST_SHORT_LEN, BUCKET_SHORT_MS, now);
+    __hist_init(&sg_hist_long, HIST_LONG_LEN, BUCKET_LONG_MS, now);
+
+    /* 24 h chart continues from the local log after a reboot */
+    n = thermo_log_recent(restored, HIST_LONG_LEN);
+    memcpy(sg_hist_long.val, restored, n * sizeof(restored[0]));
+    sg_hist_long.len = (uint8_t)n;
+
+    settings_get(&sg_set, &sg_set_ver);
+
+    for (;;) {
+        now = tal_system_get_millisecond();
+        values_dirty = chart_dirty = thermo_dirty = alarm_dirty = false;
+
+        /* ---- settings (device, server or flash) ---- */
+        settings_get(&set, &set_ver);
+        if (set_ver != sg_set_ver) {
+            sg_set = set;
+            sg_set_ver = set_ver;
+            thermo_dirty = true;
+            thermo_dirty |= __thermostat_update();
+            alarm_dirty = __alarm_update();
+            alarm_dirty |= (UI_ALARM_NONE != sg_alarm);  // limit shown in the banner may have changed
+            if (MODE_MENU == sg_mode) {
+                __menu_show();  // changed from the server while the menu is open
+            }
+        }
+
+        /* ---- input ---- */
+        tap = ui_take_tap();
+        gear = ui_take_gear();
+        button = sg_button_evt;
+        sg_button_evt = false;
+        tkl_gpio_read(PIR_PIN, &pir);
+        tkl_gpio_read(PWR_BUTTON_PIN, &pwr_btn);
+        if ((TUYA_GPIO_LEVEL_HIGH == pir) != sg_motion) {
+            sg_motion = (TUYA_GPIO_LEVEL_HIGH == pir);
+            PR_NOTICE("PIR: %s", sg_motion ? "motion" : "idle");
+        }
+        /* Motion eye: share of time the PIR reports motion, smoothed (~3 s). The HC-SR501 only
+         * says yes/no, so "how much" = how often and how long it triggers. */
+        motion_ema += ((sg_motion ? 1000 : 0) - motion_ema) / 30;
+        if (SCREEN_ON == sg_screen) {
+            ui_set_motion((uint32_t)motion_ema);
+        }
+
+        /* The motion sensor only counts while the screen is fading or off: an HC-SR501 can hold
+         * its output high for minutes, and the screen should still time out 15 s after the last
+         * touch. Someone staying in front then gives a short dip ("heartbeat") every 15 s. */
+        motion_start = sg_motion && (SCREEN_ON != sg_screen);
+        activity = tap || gear || button || motion_start || (TUYA_GPIO_LEVEL_LOW == pwr_btn) ||
+                   (SCREEN_ON == sg_screen && ui_inactive_ms() < 2 * LOOP_PERIOD_MS);
+        if (SCREEN_ON == sg_screen && (ui_intro_running() || ui_ad_running())) {
+            last_activity = now;  // don't fade out in the middle of a message
+        }
+
+        /* A sounding alarm is muted by the first tap or button press (which does nothing else). */
+        if (UI_ALARM_NONE != sg_alarm && !sg_alarm_muted && (tap || gear || button)) {
+            sg_alarm_muted = true;
+            buzzer_alarm(false);
+            alarm_dirty = true;
+            tap = gear = false;
+            PR_NOTICE("alarm muted");
+        }
+
+        /* ---- screen state ---- */
+        was_on = (SCREEN_ON == sg_screen);
+        if (UI_ALARM_NONE != sg_alarm && !sg_alarm_muted) {
+            activity = true;  // a sounding alarm keeps the screen on
+        }
+        if (activity) {
+            if (SCREEN_ON != sg_screen) {
+                PR_NOTICE("wake: %s", tap ? "touch" : gear ? "gear" : button ? "button" : motion_start ? "motion"
+                                      : (TUYA_GPIO_LEVEL_LOW == pwr_btn) ? "power button" : "alarm");
+            }
+            last_activity = now;
+            __screen_wake();
+        } else if (SCREEN_ON == sg_screen &&
+                   now - last_activity >= (MODE_NORMAL == sg_mode ? SCREEN_TIMEOUT_MS : SETTINGS_IDLE_MS)) {
+            if (MODE_NORMAL != sg_mode) {
+                ui_close_overlays();
+                sg_mode = MODE_NORMAL;
+            }
+            last_activity = now - SCREEN_TIMEOUT_MS;  // the fade runs from here
+            sg_screen = SCREEN_FADING;
+            ui_play_outro();
+            PR_NOTICE("screen fading");
+        }
+        if (SCREEN_FADING == sg_screen) {
+            __screen_fade_step((uint32_t)(now - last_activity - SCREEN_TIMEOUT_MS));
+        }
+        if (SCREEN_ON == sg_screen) {
+            uint32_t timeout = (MODE_NORMAL == sg_mode) ? SCREEN_TIMEOUT_MS : SETTINGS_IDLE_MS;
+            uint32_t idle = (uint32_t)(now - last_activity);
+            ui_set_countdown(idle >= timeout ? 0 : (timeout - idle) * 1000 / timeout);
+        } else if (SCREEN_FADING == sg_screen) {
+            ui_set_countdown(0);
+        }
+
+        /* ---- touch actions (only if the screen was already on; the first touch just wakes) ---- */
+        if (was_on && tap && MODE_NORMAL == sg_mode) {
+            if (ui_intro_running()) {
+                ui_skip_intro();
+            } else if (ui_ad_running()) {
+                ui_stop_ad();  // back to the (1 h) chart
+            } else if (!sg_show_long) {
+                sg_show_long = true;  // 1 h -> 24 h
+                chart_dirty = true;
+                __report("touch");    // test trigger: a tap sends the current reading
+            } else {
+                char msg[NET_MSG_MAX];
+
+                sg_show_long = false;  // 24 h -> ad -> 1 h
+                __refresh_chart();
+                net_message_random(msg, sizeof(msg));
+                ui_play_ad(msg);
+                PR_NOTICE("ad: %s", msg);
+            }
+        }
+        if (SCREEN_ON == sg_screen) {
+            __settings_step(was_on && gear);
+        }
+
+        /* ---- sensor ---- */
+        if (now - last_read >= SENSOR_INTERVAL_MS) {
+            OPERATE_RET rt;
+
+            last_read = now;
+            rt = __sensor_read(&sg_data);
+            if (OPRT_OK == rt) {
+                __hist_add(&sg_hist_short, sg_data.temp_x10);
+                __hist_add(&sg_hist_long, sg_data.temp_x10);
+                chart_dirty = true;
+            } else {
+                PR_DEBUG("sensor read failed: %d", rt);
+            }
+            /* keep the last good value through a single failed read */
+            if (OPRT_OK == rt || OPRT_OK != sg_data_rt) {
+                sg_data_rt = rt;
+                values_dirty = true;
+            }
+            thermo_dirty |= __thermostat_update();
+            alarm_dirty |= __alarm_update();
+            if (alarm_dirty && UI_ALARM_NONE != sg_alarm) {
+                last_activity = now;
+                __screen_wake();
+            }
+
+            if (first_read) {  // power-up: play the wake-up sequence once data is there
+                first_read = false;
+#if DEMO_WHEN_NO_SENSOR
+                if (0 == strcmp(sg_sensor_name, "demo")) {
+                    __demo_prefill();
+                }
+#endif
+                __screen_wake();
+            }
+        }
+
+        /* ---- history / local log ---- */
+        if (__hist_tick(&sg_hist_short, now, NULL)) {
+            chart_dirty = true;
+        }
+        if (__hist_tick(&sg_hist_long, now, &closed)) {
+            chart_dirty = true;
+            thermo_log_add(net_time_now(), TEMP_NONE != closed, closed, sg_data.humi_x10);
+        }
+
+        net_st = net_report_status(NULL);
+        if (net_st != net_st_prev) {
+            sg_net_changed = now;
+            net_expired = false;
+        }
+
+        /* ---- redraw (only while fully on; waking refreshes everything) ---- */
+        if (SCREEN_ON == sg_screen) {
+            if (values_dirty || alarm_dirty) {
+                __refresh_values();
+            }
+            if (chart_dirty) {
+                __refresh_chart();
+            }
+            if (thermo_dirty) {
+                __refresh_thermostat();
+            }
+            if (alarm_dirty) {
+                __refresh_alarm();
+            }
+            if (net_st != net_st_prev || (!net_expired && now - sg_net_changed >= STATUS_SHOW_MS)) {
+                net_expired = (now - sg_net_changed >= STATUS_SHOW_MS);
+                __refresh_net();  // on change, and once more when a transient status expires
+            }
+        }
+        net_st_prev = net_st;
+
+        tal_system_sleep(LOOP_PERIOD_MS);
+    }
+}
+
+void user_main(void)
+{
+    OPERATE_RET rt = OPRT_OK;
+
+    tal_log_init(TAL_LOG_LEVEL_DEBUG, 4096, (TAL_LOG_OUTPUT_CB)tkl_log_output);
+    PR_NOTICE("ThermoSign %s (%s)", PROJECT_VERSION, PLATFORM_BOARD);
+
+    tal_kv_init(&(tal_kv_cfg_t){
+        .seed = "thermosign7mu3kq",
+        .key = "tsk9vb2lw4xq8rze",
+    });
+
+    /* Also turns on the board power-enable pin (needed on battery) and registers audio/display. */
+    board_register_hardware();
+
+    ui_init();
+    ui_blank(true);  // stays dark until the first reading, then plays the wake-up sequence
+    tal_system_sleep(100);
+    ui_set_brightness(SCREEN_BRIGHTNESS);  // once, while nothing animates (see __screen_off)
+
+    __button_init();
+    TUYA_CALL_ERR_LOG(buzzer_init());
+    TUYA_CALL_ERR_LOG(settings_init());
+    TUYA_CALL_ERR_LOG(thermo_log_init());
+    TUYA_CALL_ERR_LOG(net_report_init());
+
+    THREAD_CFG_T thrd_param = {0};
+    thrd_param.stackDepth = 1024 * 6;
+    thrd_param.priority = THREAD_PRIO_2;
+    thrd_param.thrdname = "thermosign";
+    TUYA_CALL_ERR_LOG(tal_thread_create_and_start(&sg_main_thrd, NULL, NULL, __main_task, NULL, &thrd_param));
+}
+
+#if OPERATING_SYSTEM == SYSTEM_LINUX
+void main(int argc, char *argv[])
+{
+    user_main();
+
+    while (1) {
+        tal_system_sleep(500);
+    }
+}
+#else
+
+static THREAD_HANDLE ty_app_thread = NULL;
+
+static void tuya_app_thread(void *arg)
+{
+    (void)arg;
+
+    user_main();
+
+    tal_thread_delete(ty_app_thread);
+    ty_app_thread = NULL;
+}
+
+void tuya_app_main(void)
+{
+    THREAD_CFG_T thrd_param = {0};
+    thrd_param.stackDepth = 1024 * 4;
+    thrd_param.priority = THREAD_PRIO_1;
+    thrd_param.thrdname = "tuya_app_main";
+    tal_thread_create_and_start(&ty_app_thread, NULL, NULL, tuya_app_thread, NULL, &thrd_param);
+}
+#endif

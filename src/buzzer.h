@@ -1,0 +1,24 @@
+/**
+ * @file buzzer.h
+ * @brief Alarm beeps on the board speaker (generated tone, no audio files).
+ */
+#ifndef __BUZZER_H__
+#define __BUZZER_H__
+
+#include "tuya_cloud_types.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** Open the audio codec (registered by board_register_hardware()). */
+OPERATE_RET buzzer_init(void);
+
+/** Start/stop the repeating alarm pattern (3 short beeps every ~2 s). */
+void buzzer_alarm(bool on);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* __BUZZER_H__ */
