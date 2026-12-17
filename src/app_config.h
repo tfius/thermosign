@@ -21,7 +21,7 @@
 /* How often the device asks the server for config (random message, thermostat, alarm limits). */
 #define CONFIG_POLL_MS     (30 * 1000)
 
-/* Shown on wake-up until the server sends messages (ASCII; the fonts have no č/š/ž). */
+/* Shown on wake-up until the server sends messages (č, š, ž, ć, đ, € are in the message font). */
 #define DEFAULT_MESSAGE    "Welcome To Mu"
 
 /* Thermostat (°C x 10) */

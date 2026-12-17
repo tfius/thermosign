@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Generate an LVGL (v8/v9) bitmap font C file from a TTF, like lv_font_conv but with Pillow.
 
-    python3 tools/make_font.py FONT.ttf SIZE NAME > src/NAME.c
+    python3 tools/make_font.py FONT.ttf SIZE NAME [EXTRA_CHARS] > src/NAME.c
 
-Glyphs: printable ASCII (0x20-0x7E) and the degree sign. 4 bpp, plain bitmaps, no kerning.
+Glyphs: printable ASCII (0x20-0x7E), the degree sign and EXTRA_CHARS (default: Slovenian,
+Croatian and German letters and the euro sign). 4 bpp, plain bitmaps, no kerning.
 Used for the large ad text: LVGL's built-in Montserrat stops at 48 px. Montserrat is under the
 SIL Open Font License (shipped with LVGL in scripts/built_in_font and demos/multilang).
 """
@@ -12,9 +13,11 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 ttf, size, name = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+extra_chars = sys.argv[4] if len(sys.argv) > 4 else "ČčĆćĐđŠšŽžÄäÖöÜüßÉéÈèÀàÓóÚú€"
 font = ImageFont.truetype(ttf, size)
 ascent, descent = font.getmetrics()
-codes = list(range(0x20, 0x7F)) + [0xB0]
+extras = sorted({ord(c) for c in extra_chars} | {0xB0})
+codes = list(range(0x20, 0x7F)) + extras
 
 bitmap = []      # packed 4 bpp bytes
 dscs = []        # (bitmap_index, adv_w, box_w, box_h, ofs_x, ofs_y)
@@ -52,11 +55,14 @@ for d in dscs:
     out.append("    {.bitmap_index = %d, .adv_w = %d, .box_w = %d, .box_h = %d, .ofs_x = %d, .ofs_y = %d}," % d)
 out.append(f"""}};
 
+static const uint16_t unicode_list_1[] = {{{", ".join(f"0x{c - extras[0]:x}" for c in extras)}}};
+
 static const lv_font_fmt_txt_cmap_t cmaps[] = {{
     {{.range_start = 32, .range_length = 95, .glyph_id_start = 1, .unicode_list = NULL,
      .glyph_id_ofs_list = NULL, .list_length = 0, .type = LV_FONT_FMT_TXT_CMAP_FORMAT0_TINY}},
-    {{.range_start = 176, .range_length = 1, .glyph_id_start = 96, .unicode_list = NULL,
-     .glyph_id_ofs_list = NULL, .list_length = 0, .type = LV_FONT_FMT_TXT_CMAP_FORMAT0_TINY}},
+    {{.range_start = {extras[0]}, .range_length = {extras[-1] - extras[0] + 1}, .glyph_id_start = 96,
+     .unicode_list = unicode_list_1, .glyph_id_ofs_list = NULL, .list_length = {len(extras)},
+     .type = LV_FONT_FMT_TXT_CMAP_SPARSE_TINY}},
 }};
 
 static const lv_font_fmt_txt_dsc_t font_dsc = {{

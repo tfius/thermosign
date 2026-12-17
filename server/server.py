@@ -11,6 +11,7 @@ Device API
   POST /api/settings       {"id","settings"} -> {"rev","settings"}   (device uploads a change)
   POST /api/readings       reading/event JSON from the device
   POST /api/visitors       {"id","period":"day|week|month","key","count","final"}  (finished periods)
+  POST /api/ads            {"id","text","source","audience","duration_ms","at"}  (proof of play)
 
 Weather (current + sunrise/sunset) comes from Open-Meteo for each device's location (set on the
 dashboard, default Ljubljana), refreshed every 10 minutes; the moon phase is computed here.
@@ -46,6 +47,7 @@ from urllib.parse import parse_qs, urlparse
 HERE = Path(__file__).parent
 STATE_FILE = HERE / "state.json"
 DATA_FILE = HERE / "readings.jsonl"
+ADS_FILE = HERE / "ads.jsonl"  # every ad play (proof of play)
 
 SETPOINT_MIN, SETPOINT_MAX = 5.0, 35.0
 MAX_DEVICE_MESSAGES = 10  # the device keeps at most this many
@@ -305,6 +307,52 @@ def refresh_one(loc):
         print(f"{now_iso()}  weather {loc['name']} failed: {e}", flush=True)
 
 
+def store_ad(req):
+    text = str(req.get("text") or "")[:200]
+    if not text:
+        raise ValueError("ad text missing")
+    at = req.get("at")
+    rec = {"received_at": now_iso(), "id": str(req.get("id") or "")[:40], "text": text,
+           "source": str(req.get("source") or ""), "audience": bool(req.get("audience")),
+           "duration_ms": int(req.get("duration_ms") or 0),
+           "at": datetime.fromtimestamp(at).isoformat(timespec="seconds") if at else None}
+    with lock:
+        with ADS_FILE.open("a") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    print(f"{now_iso()}  {rec['id']}  ad ({rec['source']}, {'audience' if rec['audience'] else 'nobody'}): "
+          f"{text}", flush=True)
+
+
+def ad_stats():
+    """Per message: plays, plays with someone in front, last play."""
+    stats = {}
+    if ADS_FILE.exists():
+        for line in ADS_FILE.read_text().splitlines():
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            s = stats.setdefault(r["text"], {"shown": 0, "audience": 0, "tap": 0, "last": ""})
+            s["shown"] += 1
+            s["audience"] += 1 if r.get("audience") else 0
+            s["tap"] += 1 if r.get("source") == "tap" else 0
+            s["last"] = max(s["last"], r.get("at") or r.get("received_at", ""))
+    return stats
+
+
+def ads_html():
+    stats = ad_stats()
+    if not stats:
+        return "<p class=muted>No ad has been played yet.</p>"
+    rows = "".join(
+        f"<tr><td>{html.escape(t)}</td><td class=n>{s['shown']}</td><td class=n>{s['audience']}</td>"
+        f"<td class=n>{round(100 * s['audience'] / s['shown'])} %</td><td class=n>{s['tap']}</td>"
+        f"<td>{html.escape(s['last'])}</td></tr>"
+        for t, s in sorted(stats.items(), key=lambda kv: -kv[1]["shown"]))
+    return ("<div class=wrap><table><tr><th>Message</th><th>Plays</th><th>With someone</th><th>Share</th>"
+            "<th>By tap</th><th>Last</th></tr>" + rows + "</table></div>")
+
+
 def store_visitors(req):
     dev_id = str(req.get("id") or "")[:40]
     period, key, count = str(req.get("period")), str(req.get("key")), int(req.get("count", 0))
@@ -479,10 +527,13 @@ select{{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(-
 <h2>Messages</h2>
 <form method=post action=/messages>
   <label>One per line (max 10 reach the device). A random one scrolls by when the screen wakes up,
-    and after 1 h / 24 h when you tap the chart. Plain ASCII only (no č, š, ž, €).<textarea name=messages>{html.escape(chr(10).join(s['messages']))}</textarea></label>
+    and after a full round of views when you tap. č, š, ž, ć, đ, € and other accented letters work.<textarea name=messages>{html.escape(chr(10).join(s['messages']))}</textarea></label>
   <label>Default message (when the list is empty)<input name=default_message value="{v(s['default_message'])}"></label>
   <button>Save messages</button>
 </form>
+
+<h2>Ad statistics (proof of play)</h2>
+{ads_html()}
 
 <h2>Log</h2>
 <div id=live>{live_html()}</div>
@@ -521,6 +572,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, device_config(load_state(), dev_id))
         if url.path == "/api/readings":
             return self._json(200, load_records())
+        if url.path == "/api/ads":
+            return self._json(200, ad_stats())
         if url.path == "/api/state":
             return self._json(200, load_state())
         if url.path == "/live":
@@ -550,6 +603,10 @@ class Handler(BaseHTTPRequestHandler):
                 req = json.loads(self._body())
                 dev = update_device(req.get("id"), req.get("settings") or {}, "device")
                 return self._json(200, {"rev": dev["rev"], "settings": dev["settings"]})
+
+            if url.path == "/api/ads":
+                store_ad(json.loads(self._body()))
+                return self._json(200, {"ok": True})
 
             if url.path == "/api/visitors":
                 store_visitors(json.loads(self._body()))

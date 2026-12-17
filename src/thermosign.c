@@ -145,6 +145,7 @@ typedef enum {
 #define VIEW_STEP_MS   3750  // auto-advance during the 15 s countdown ...
 #define VIEWS_PER_WAKE 4     // ... so 4 views per wake-up
 #define WEATHER_MAX_AGE_S (3 * 3600)  // older outside weather (no internet / server) is not shown
+#define SHIFT_EVERY_MS    (2 * 60 * 1000)  // AMOLED burn-in protection: move the content this often ...
 #define FORECAST_PTS  6           // 30 min ahead on the 1 h chart
 
 static int sg_view_base = VIEW_CLOCK;  // view the countdown started from (a tap moves it on)
@@ -154,6 +155,19 @@ static bool sg_wx_ok = false;          // outside weather available (view shown 
 static bool sg_sky_ok = false;         // moon phase available
 static bool sg_sun_ok = false;         // sunrise/sunset and the clock available
 static bool sg_msg_had_clock = false;  // the running message shows the clock under it
+/* proof of play: the message on screen now */
+static char sg_ad_text[NET_MSG_MAX];
+static const char *sg_ad_source = "wake";
+static bool sg_ad_audience = false;
+static SYS_TIME_T sg_ad_start = 0;
+static uint32_t sg_shift_idx = 0;       // ... through these offsets (px), on every wake-up too
+static const int8_t sg_shift[][2] = {{0, 0}, {3, 1}, {1, 3}, {-2, 2}, {-3, -1}, {-1, -3}, {2, -2}, {3, 3}, {-3, 3}};
+
+static void __shift_next(void)
+{
+    sg_shift_idx = (sg_shift_idx + 1) % (sizeof(sg_shift) / sizeof(sg_shift[0]));
+    ui_set_shift(sg_shift[sg_shift_idx][0], sg_shift[sg_shift_idx][1]);
+}
 static int16_t sg_yesterday[HIST_LONG_LEN + 1];  // same hours 24 h earlier, for the 24 h chart
 static SCREEN_STATE_E sg_screen = SCREEN_OFF;
 
@@ -788,6 +802,7 @@ static void __screen_wake(void)
         CLOCK_TM_T tm;
 
         sg_view_base = sg_view = __view_at(sg_next_view, 0);
+        __shift_next();  // a new position on every wake-up
         __refresh_all();
         ui_blank(false);
         net_message_random(msg, sizeof(msg));
@@ -795,6 +810,10 @@ static void __screen_wake(void)
             snprintf(clk, sizeof(clk), "%02d:%02d", tm.hour, tm.min);
         }
         sg_msg_had_clock = (0 != clk[0]);
+        snprintf(sg_ad_text, sizeof(sg_ad_text), "%s", msg);
+        sg_ad_source = "wake";
+        sg_ad_audience = false;
+        sg_ad_start = tal_system_get_millisecond();
         ui_play_intro(msg, clk);
         net_config_refresh();  // pick up new messages / settings from the server
         tal_system_sleep(60);  // let LVGL draw the first frame before lighting up
@@ -1231,7 +1250,7 @@ static void __main_task(void *arg)
     uint32_t n;
     int32_t motion_ema = 0;  // 0..1000
     bool msg_now, msg_was = false;
-    SYS_TIME_T last_sdlog = 0, last_sec = 0;
+    SYS_TIME_T last_sdlog = 0, last_sec = 0, last_shift = 0;
     bool net_expired = false;
 
     (void)arg;
@@ -1377,6 +1396,10 @@ static void __main_task(void *arg)
                         snprintf(clk, sizeof(clk), "%02d:%02d", tm.hour, tm.min);
                     }
                     sg_msg_had_clock = (0 != clk[0]);
+                    snprintf(sg_ad_text, sizeof(sg_ad_text), "%s", msg);
+                    sg_ad_source = "tap";
+                    sg_ad_audience = true;  // someone tapped it
+                    sg_ad_start = now;
                     ui_play_ad(msg, clk);
                     PR_NOTICE("ad: %s", msg);
                 }
@@ -1384,6 +1407,12 @@ static void __main_task(void *arg)
         }
         if (SCREEN_ON == sg_screen) {
             __settings_step(was_on && gear);
+        }
+
+        /* ---- burn-in protection while the screen stays on ---- */
+        if (SCREEN_ON == sg_screen && now - last_shift >= SHIFT_EVERY_MS) {
+            last_shift = now;
+            __shift_next();
         }
 
         /* ---- visitors / today's stats; weather availability ---- */
@@ -1412,6 +1441,13 @@ static void __main_task(void *arg)
 
         /* ---- chart view: steps on through the countdown; redrawn after a message ---- */
         msg_now = ui_intro_running() || ui_ad_running();
+        if (msg_now && sg_motion) {
+            sg_ad_audience = true;  // someone in front of the sign while the ad plays
+        }
+        if (msg_was && !msg_now && sg_ad_text[0]) {
+            net_ad_played(sg_ad_text, sg_ad_source, sg_ad_audience, (uint32_t)(now - sg_ad_start));
+            PR_NOTICE("ad played (%s, %s): %s", sg_ad_source, sg_ad_audience ? "audience" : "nobody", sg_ad_text);
+        }
         if (msg_was && !msg_now && sg_msg_had_clock && VIEW_CLOCK == __view_at(sg_view_base, 0)) {
             sg_view_base = __view_next(VIEW_CLOCK);  // the clock was just shown with the message
         }

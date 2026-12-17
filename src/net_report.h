@@ -100,6 +100,10 @@ void net_wifi_changed(void);
 /** SSID the device is connected to (or trying). */
 void net_wifi_ssid(char *out, size_t len);
 
+/** An ad (message) has been played: queued for the proof-of-play statistics on the log server.
+ *  @source "wake" or "tap"; @audience: the motion sensor saw someone while it played. */
+void net_ad_played(const char *text, const char *source, bool audience, uint32_t duration_ms);
+
 /** Unix time from the server clock, 0 until the first config was received. */
 uint32_t net_time_now(void);
 

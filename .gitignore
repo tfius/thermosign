@@ -14,3 +14,4 @@ server/*.tmp
 __pycache__/
 *.pyc
 .DS_Store
+server/ads.jsonl

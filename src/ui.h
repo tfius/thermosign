@@ -148,7 +148,8 @@ void ui_close_overlays(void);
 
 /* Screen power */
 void ui_blank(bool blank);  // hide/show all content (black = AMOLED pixels off)
-void ui_set_countdown(uint32_t permille);  // edge arc: 1000 = full, 0 = about to fade
+void ui_set_countdown(uint32_t permille);
+void ui_set_shift(int32_t dx, int32_t dy);  // burn-in protection: move everything a few pixels  // edge arc: 1000 = full, 0 = about to fade
 void ui_set_motion(uint32_t permille);  // motion eye: 0 = none (near black) .. 1000 = lots (orange)
 void ui_set_brightness(uint8_t brightness);  // only when nothing animates: shares the QSPI bus with frames
 

@@ -14,6 +14,7 @@
  *                   POST /api/settings {"id","settings":{...}} -> {"rev","settings"}
  *
  *   log server:     POST /api/visitors {"id","period":"day|week|month","key","count","final":true}
+ *                   POST /api/ads {"id","text","source","audience","duration_ms","at"}  (proof of play)
  *
  * settings = {"setpoint","temp_min","temp_max","pin","log_ip","msg_ip","thermo_ip","tz_min","dst"}
  */
@@ -74,6 +75,18 @@ static NET_AP_T sg_aps[NET_AP_MAX];
 static int sg_ap_cnt = 0;
 static uint32_t sg_wifi_fails = 0;          // connect attempts since the last success
 static char sg_cur_ssid[SETTINGS_SSID_LEN]; // network of the current attempt
+
+/* proof-of-play queue (oldest dropped when full) */
+#define AD_QUEUE_LEN 12
+typedef struct {
+    char text[NET_MSG_MAX];
+    const char *source;
+    bool audience;
+    uint32_t duration_ms;
+    uint32_t at;  // unix time, 0 unknown
+} AD_EVENT_T;
+static AD_EVENT_T sg_adq[AD_QUEUE_LEN];
+static uint32_t sg_adq_head = 0, sg_adq_cnt = 0;
 
 /***********************************************************
 ***********************function define**********************
@@ -623,6 +636,63 @@ static void __push_settings(void)
     cJSON_Delete(root);
 }
 
+/* JSON string escaping for the ad text (quotes, backslashes, control characters). */
+static void __json_str(char *out, size_t len, const char *in)
+{
+    size_t n = 0;
+
+    for (; *in && n + 7 < len; in++) {
+        unsigned char c = (unsigned char)*in;
+        if ('"' == c || '\\' == c) {
+            out[n++] = '\\';
+            out[n++] = (char)c;
+        } else if (c < 0x20) {
+            n += snprintf(out + n, len - n, "\\u%04x", c);
+        } else {
+            out[n++] = (char)c;  // UTF-8 passes through
+        }
+    }
+    out[n] = '\0';
+}
+
+/* Send the oldest queued ad event. Returns true if one was sent. */
+static bool __send_ad_one(void)
+{
+    AD_EVENT_T e;
+    TS_SETTINGS_T st;
+    char json[512], text[NET_MSG_MAX * 2], at[16], *body;
+    int status;
+
+    tal_mutex_lock(sg_mutex);
+    if (0 == sg_adq_cnt) {
+        tal_mutex_unlock(sg_mutex);
+        return false;
+    }
+    e = sg_adq[sg_adq_head];
+    tal_mutex_unlock(sg_mutex);
+
+    settings_get(&st, NULL);
+    __json_str(text, sizeof(text), e.text);
+    if (e.at) {
+        snprintf(at, sizeof(at), "%u", (unsigned)e.at);
+    } else {
+        snprintf(at, sizeof(at), "null");
+    }
+    snprintf(json, sizeof(json),
+             "{\"id\":\"%s\",\"text\":\"%s\",\"source\":\"%s\",\"audience\":%s,\"duration_ms\":%u,\"at\":%s}", sg_id,
+             text, e.source, e.audience ? "true" : "false", (unsigned)e.duration_ms, at);
+    status = __http(st.log_ip, "POST", "/api/ads", json, &body);
+    if (status < 200 || status >= 300) {
+        PR_ERR("ad stat upload failed (http %d)", status);
+        return false;
+    }
+    tal_mutex_lock(sg_mutex);
+    sg_adq_head = (sg_adq_head + 1) % AD_QUEUE_LEN;
+    sg_adq_cnt--;
+    tal_mutex_unlock(sg_mutex);
+    return true;
+}
+
 /* Send one finished visitor period. Returns true if one was sent. */
 static bool __send_visitors_one(void)
 {
@@ -734,7 +804,7 @@ static void __net_task(void *arg)
         }
 
         /* 4. local-log backlog and finished visitor periods, one per round */
-        if (__send_backlog_one() || __send_visitors_one()) {
+        if (__send_backlog_one() || __send_visitors_one() || __send_ad_one()) {
             tal_semaphore_post(sg_sem);  // more may be waiting
         }
     }
@@ -809,6 +879,29 @@ void net_message_random(char *out, size_t len)
 void net_config_refresh(void)
 {
     sg_cfg_requested = true;
+    tal_semaphore_post(sg_sem);
+}
+
+void net_ad_played(const char *text, const char *source, bool audience, uint32_t duration_ms)
+{
+    AD_EVENT_T *e;
+
+    if (NULL == sg_mutex) {
+        return;
+    }
+    tal_mutex_lock(sg_mutex);
+    if (AD_QUEUE_LEN == sg_adq_cnt) {  // full: drop the oldest
+        sg_adq_head = (sg_adq_head + 1) % AD_QUEUE_LEN;
+        sg_adq_cnt--;
+    }
+    e = &sg_adq[(sg_adq_head + sg_adq_cnt) % AD_QUEUE_LEN];
+    snprintf(e->text, sizeof(e->text), "%s", text);
+    e->source = source;
+    e->audience = audience;
+    e->duration_ms = duration_ms;
+    e->at = clock_now();
+    sg_adq_cnt++;
+    tal_mutex_unlock(sg_mutex);
     tal_semaphore_post(sg_sem);
 }
 
