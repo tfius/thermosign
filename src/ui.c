@@ -100,6 +100,10 @@ LV_FONT_DECLARE(font_msg)  // src/font_msg.c (64 px, scrolling messages)
 #define COLOR_BUTTON      0x232830
 #define COLOR_ROW         0x171B21
 #define EYE_IDLE          0x23272E  // motion eye with no motion (still faintly visible)
+#define COLOR_DIGITS      0xB8BEC6  // temperature at the top and every clock: one grey
+#define COLOR_SECBAR      0x8A5A2C  // clock seconds line: muted orange
+#define COLOR_HEAT_BG     0x6B3A14  // thermostat chip while heating ...
+#define COLOR_HEAT_TEXT   0xFFB46A  // ... and its text
 #define COUNTDOWN_FULL    0x9AA3AD  // countdown arc: light grey ...
 #define COUNTDOWN_EMPTY   0x1E2228  // ... darkening to almost black
 
@@ -288,7 +292,7 @@ static void __temp_intro_cb(void *var, int32_t v)  // v: 0 (big, centred) .. 100
     sg_temp_pos = v;
     if (!sg_temp_alarm) {  // orange when big, white at the top
         lv_obj_set_style_text_color(
-            var, lv_color_mix(lv_color_hex(COLOR_TEXT), lv_color_hex(COLOR_ACCENT), (uint8_t)(v * 255 / 1000)), 0);
+            var, lv_color_mix(lv_color_hex(COLOR_DIGITS), lv_color_hex(COLOR_ACCENT), (uint8_t)(v * 255 / 1000)), 0);
     }
     lv_obj_set_style_transform_scale(var, INTRO_SCALE - (INTRO_SCALE - 256) * v / 1000, 0);
     lv_obj_align(var, LV_ALIGN_CENTER, 0, sg_intro_y + (TEMP_Y - sg_intro_y) * v / 1000);
@@ -378,7 +382,7 @@ static void __clock_home(void)
 static void __clock_style(bool with_message)
 {
     const lv_font_t *f = with_message ? &lv_font_montserrat_48 : &font_ad;
-    lv_color_t c = lv_color_hex(with_message ? COLOR_CAPTION : COLOR_TEXT);
+    lv_color_t c = lv_color_hex(COLOR_DIGITS);  // same grey as the temperature at the top
 
     lv_obj_set_style_text_font(sg_clk_hh, f, 0);
     lv_obj_set_style_text_font(sg_clk_colon, f, 0);
@@ -1051,7 +1055,7 @@ static void __build_clock(void)
     lv_obj_t *parts[3] = {sg_clk_hh, sg_clk_colon, sg_clk_mm};
     for (int i = 0; i < 3; i++) {
         lv_obj_set_style_text_font(parts[i], &font_ad, 0);
-        lv_obj_set_style_text_color(parts[i], lv_color_hex(COLOR_TEXT), 0);
+        lv_obj_set_style_text_color(parts[i], lv_color_hex(COLOR_DIGITS), 0);
     }
     lv_label_set_text(sg_clk_hh, "--");
     lv_label_set_text(sg_clk_colon, ":");
@@ -1068,7 +1072,7 @@ static void __build_clock(void)
     sg_clk_secbar = lv_obj_create(sg_clockv);
     lv_obj_remove_style_all(sg_clk_secbar);
     lv_obj_set_style_bg_opa(sg_clk_secbar, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(sg_clk_secbar, lv_color_hex(COLOR_ACCENT), 0);
+    lv_obj_set_style_bg_color(sg_clk_secbar, lv_color_hex(COLOR_SECBAR), 0);
     lv_obj_set_style_radius(sg_clk_secbar, 2, 0);
     lv_obj_set_size(sg_clk_secbar, 0, 3);
     lv_obj_align(sg_clk_secbar, LV_ALIGN_LEFT_MID, 40, 22);
@@ -1667,7 +1671,7 @@ void ui_init(void)
     lv_obj_set_style_radius(sg_sp_pill, 21, 0);
     lv_obj_set_style_border_width(sg_sp_pill, 2, 0);
     lv_obj_set_style_border_color(sg_sp_pill, lv_color_hex(COLOR_ACCENT), 0);
-    lv_obj_set_style_bg_color(sg_sp_pill, lv_color_hex(COLOR_ACCENT), 0);
+    lv_obj_set_style_bg_color(sg_sp_pill, lv_color_hex(COLOR_HEAT_BG), 0);
     lv_obj_set_style_bg_opa(sg_sp_pill, LV_OPA_TRANSP, 0);
     lv_obj_remove_flag(sg_sp_pill, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
 
@@ -1956,7 +1960,7 @@ void ui_set_setpoint(int16_t sp_x10, bool heating)
     lv_vendor_disp_lock();
     lv_label_set_text(sg_sp_label, buf);
     lv_obj_set_style_bg_opa(sg_sp_pill, heating ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-    lv_obj_set_style_text_color(sg_sp_label, heating ? lv_color_black() : lv_color_hex(COLOR_ACCENT), 0);
+    lv_obj_set_style_text_color(sg_sp_label, lv_color_hex(heating ? COLOR_HEAT_TEXT : COLOR_ACCENT), 0);
     lv_vendor_disp_unlock();
 }
 
@@ -1970,7 +1974,7 @@ void ui_set_alarm(UI_ALARM_E alarm, int16_t temp_x10, int16_t limit_x10, bool mu
         lv_obj_add_flag(sg_alarm, LV_OBJ_FLAG_HIDDEN);
         lv_obj_set_style_text_color(
             sg_temp_label,
-            lv_color_mix(lv_color_hex(COLOR_TEXT), lv_color_hex(COLOR_ACCENT), (uint8_t)(sg_temp_pos * 255 / 1000)), 0);
+            lv_color_mix(lv_color_hex(COLOR_DIGITS), lv_color_hex(COLOR_ACCENT), (uint8_t)(sg_temp_pos * 255 / 1000)), 0);
     } else {
         __fmt_x10(t, sizeof(t), temp_x10);
         __fmt_x10(l, sizeof(l), limit_x10);
