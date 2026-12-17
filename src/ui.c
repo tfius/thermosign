@@ -886,18 +886,57 @@ static void __kb_cb(lv_event_t *e)
     }
 }
 
+/* Keyboard for the round screen: 10 keys per row (40 x 60 px) instead of LVGL's 12, and a
+ * narrower bottom row (hidden spacers) so the round edge doesn't cut it. "ABC" / "abc" / "1#"
+ * switch modes, the close key cancels, OK submits (handled by lv_keyboard). */
+#define K_SPACER "  "
+#define K_HIDE   (LV_BUTTONMATRIX_CTRL_HIDDEN | 1)
+#define K_MODE   (LV_BUTTONMATRIX_CTRL_CHECKED | LV_BUTTONMATRIX_CTRL_NO_REPEAT | 3)
+#define K_ACT    (LV_BUTTONMATRIX_CTRL_CHECKED | LV_BUTTONMATRIX_CTRL_NO_REPEAT | 2)
+
+static const char *sg_kb_lc[] = {"q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "\n",
+                                 "a", "s", "d", "f", "g", "h", "j", "k", "l", LV_SYMBOL_BACKSPACE, "\n",
+                                 "ABC", "z", "x", "c", "v", "b", "n", "m", "1#", "\n",
+                                 K_SPACER, LV_SYMBOL_CLOSE, " ", LV_SYMBOL_OK, K_SPACER, ""};
+static const char *sg_kb_uc[] = {"Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "\n",
+                                 "A", "S", "D", "F", "G", "H", "J", "K", "L", LV_SYMBOL_BACKSPACE, "\n",
+                                 "abc", "Z", "X", "C", "V", "B", "N", "M", "1#", "\n",
+                                 K_SPACER, LV_SYMBOL_CLOSE, " ", LV_SYMBOL_OK, K_SPACER, ""};
+static const char *sg_kb_sp[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "\n",
+                                 "!", "@", "#", "$", "%", "&", "*", "-", "_", LV_SYMBOL_BACKSPACE, "\n",
+                                 "abc", ".", ",", "?", "/", "+", "=", "'", "ABC", "\n",
+                                 K_SPACER, LV_SYMBOL_CLOSE, " ", LV_SYMBOL_OK, K_SPACER, ""};
+static const lv_buttonmatrix_ctrl_t sg_kb_ctrl[] = {
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1,                        // 10 letters
+    1, 1, 1, 1, 1, 1, 1, 1, 1, LV_BUTTONMATRIX_CTRL_CHECKED | 1,  // 9 letters + backspace
+    K_MODE, 2, 2, 2, 2, 2, 2, 2, K_MODE,                 // mode, 7 keys, mode
+    K_HIDE, K_ACT, 5, K_ACT, K_HIDE,                     // spacer, close, space, OK, spacer
+};
+
+static void __ta_eye_cb(lv_event_t *e)
+{
+    (void)e;
+    lv_textarea_set_password_mode(sg_text_ta, !lv_textarea_get_password_mode(sg_text_ta));
+}
+
+static void __text_back_cb(lv_event_t *e)
+{
+    (void)e;
+    sg_text_res = UI_RESULT_CANCEL;
+}
+
 static void __build_text(void)
 {
     sg_text = __overlay();
-    sg_text_title = __label(sg_text, &lv_font_montserrat_20, COLOR_CAPTION, -165);
+    sg_text_title = __label(sg_text, &lv_font_montserrat_16, COLOR_CAPTION, -188);
     lv_label_set_long_mode(sg_text_title, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(sg_text_title, 300);
+    lv_obj_set_width(sg_text_title, 260);
     lv_obj_set_style_text_align(sg_text_title, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(sg_text_title, LV_ALIGN_CENTER, 0, -165);
+    lv_obj_align(sg_text_title, LV_ALIGN_CENTER, 0, -188);
 
     sg_text_ta = lv_textarea_create(sg_text);
-    lv_obj_set_size(sg_text_ta, 300, 52);
-    lv_obj_align(sg_text_ta, LV_ALIGN_CENTER, 0, -110);
+    lv_obj_set_size(sg_text_ta, 240, 48);
+    lv_obj_align(sg_text_ta, LV_ALIGN_CENTER, 0, -134);
     lv_textarea_set_one_line(sg_text_ta, true);
     lv_textarea_set_max_length(sg_text_ta, 64);
     lv_obj_set_style_text_font(sg_text_ta, &lv_font_montserrat_24, 0);
@@ -905,16 +944,28 @@ static void __build_text(void)
     lv_obj_set_style_text_color(sg_text_ta, lv_color_white(), 0);
     lv_obj_set_style_border_color(sg_text_ta, lv_color_hex(COLOR_ACCENT), 0);
 
-    /* keyboard: 360 wide stays inside the round edge at its lowest row */
+    /* back (left) and show/hide the password (right) */
+    __button(sg_text, LV_SYMBOL_LEFT, &lv_font_montserrat_20, 44, 44, -150, -134, COLOR_BUTTON, __text_back_cb, 0,
+             false);
+    __button(sg_text, LV_SYMBOL_EYE_OPEN, &lv_font_montserrat_20, 44, 44, 150, -134, COLOR_BUTTON, __ta_eye_cb, 0,
+             false);
+
     sg_text_kb = lv_keyboard_create(sg_text);
-    lv_obj_set_size(sg_text_kb, 360, 170);
-    lv_obj_align(sg_text_kb, LV_ALIGN_CENTER, 0, 58);
-    lv_obj_set_style_text_font(sg_text_kb, &lv_font_montserrat_16, LV_PART_ITEMS);
-    lv_obj_set_style_bg_color(sg_text_kb, lv_color_black(), 0);
+    lv_obj_set_size(sg_text_kb, 400, 244);
+    lv_obj_align(sg_text_kb, LV_ALIGN_CENTER, 0, 44);
+    lv_keyboard_set_map(sg_text_kb, LV_KEYBOARD_MODE_TEXT_LOWER, sg_kb_lc, sg_kb_ctrl);
+    lv_keyboard_set_map(sg_text_kb, LV_KEYBOARD_MODE_TEXT_UPPER, sg_kb_uc, sg_kb_ctrl);
+    lv_keyboard_set_map(sg_text_kb, LV_KEYBOARD_MODE_SPECIAL, sg_kb_sp, sg_kb_ctrl);
+    lv_obj_set_style_text_font(sg_text_kb, &lv_font_montserrat_20, LV_PART_ITEMS);
+    lv_obj_set_style_bg_opa(sg_text_kb, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(sg_text_kb, 0, 0);
     lv_obj_set_style_bg_color(sg_text_kb, lv_color_hex(0x2A3038), LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(sg_text_kb, lv_color_hex(0x3A414B), LV_PART_ITEMS | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(sg_text_kb, lv_color_hex(COLOR_ACCENT), LV_PART_ITEMS | LV_STATE_PRESSED);
     lv_obj_set_style_text_color(sg_text_kb, lv_color_white(), LV_PART_ITEMS);
-    lv_obj_set_style_pad_all(sg_text_kb, 2, 0);
-    lv_obj_set_style_pad_gap(sg_text_kb, 3, 0);
+    lv_obj_set_style_radius(sg_text_kb, 8, LV_PART_ITEMS);
+    lv_obj_set_style_pad_all(sg_text_kb, 0, 0);
+    lv_obj_set_style_pad_gap(sg_text_kb, 4, 0);
     lv_keyboard_set_textarea(sg_text_kb, sg_text_ta);
     lv_obj_add_event_cb(sg_text_kb, __kb_cb, LV_EVENT_READY, NULL);
     lv_obj_add_event_cb(sg_text_kb, __kb_cb, LV_EVENT_CANCEL, NULL);
@@ -1960,6 +2011,7 @@ void ui_set_setpoint(int16_t sp_x10, bool heating)
     lv_vendor_disp_lock();
     lv_label_set_text(sg_sp_label, buf);
     lv_obj_set_style_bg_opa(sg_sp_pill, heating ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(sg_sp_pill, heating ? 0 : 2, 0);  // filled chip without an outline
     lv_obj_set_style_text_color(sg_sp_label, lv_color_hex(heating ? COLOR_HEAT_TEXT : COLOR_ACCENT), 0);
     lv_vendor_disp_unlock();
 }
