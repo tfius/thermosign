@@ -39,6 +39,8 @@ typedef struct {
     bool dst;                         // + EU summer time (device-owned)
     bool show_visitors;               // visitor count shown on the sign (counting goes on anyway)
     bool visitor_sound;               // chime on a new visitor
+    bool show_thermostat;             // SET/HEAT chip under the temperature
+    bool show_humidity;               // humidity under the temperature
     char wifi_ssid[SETTINGS_SSID_LEN];  // "" = the built-in network (secrets.h); device-owned
     char wifi_pass[SETTINGS_PASS_LEN];  // never sent anywhere
 } TS_SETTINGS_T;

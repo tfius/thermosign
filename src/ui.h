@@ -31,6 +31,8 @@ typedef enum {
     UI_MENU_DST,
     UI_MENU_VISITORS,  // shown / hidden on the sign
     UI_MENU_VISIT_SOUND,
+    UI_MENU_SHOW_HEAT,
+    UI_MENU_SHOW_HUMI,
     UI_MENU_LOCATION,  // read-only: set on the server
     UI_MENU_WIFI,
     UI_MENU_PIN,
@@ -99,6 +101,7 @@ void ui_show_trend(bool valid, int16_t rate_x10, int16_t in30_x10, bool range_va
                    bool animate);
 void ui_set_net_status(const char *text);
 void ui_set_setpoint(int16_t sp_x10, bool heating);
+void ui_set_row_visible(bool humidity, bool thermostat);  // the row under the temperature
 void ui_set_alarm(UI_ALARM_E alarm, int16_t temp_x10, int16_t limit_x10, bool muted);
 
 /* Wake-up sequence: big temperature with the time under it (@clock_text may be NULL) -> the

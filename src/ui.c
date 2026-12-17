@@ -594,7 +594,8 @@ static void __intro_final_state(void)
 
 static const char *const sg_menu_names[UI_MENU_COUNT] = {
     "Thermostat", "Alarm below", "Alarm above", "Log server", "Message server", "Thermostat server",
-    "Time", "Time zone", "Summer time", "Visitors", "Visitor sound", "Location", "Wi-Fi", "PIN", "Close",
+    "Time", "Time zone", "Summer time", "Visitors", "Visitor sound", "Heat chip", "Humidity", "Location", "Wi-Fi",
+    "PIN", "Close",
 };
 
 static void __menu_cb(lv_event_t *e)
@@ -2034,6 +2035,25 @@ void ui_set_setpoint(int16_t sp_x10, bool heating)
     lv_obj_set_style_bg_opa(sg_sp_pill, heating ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(sg_sp_pill, heating ? 0 : 2, 0);  // filled chip without an outline
     lv_obj_set_style_text_color(sg_sp_label, lv_color_hex(heating ? COLOR_HEAT_TEXT : COLOR_ACCENT), 0);
+    lv_vendor_disp_unlock();
+}
+
+void ui_set_row_visible(bool humidity, bool thermostat)
+{
+    lv_vendor_disp_lock();
+    if (humidity) {
+        lv_obj_remove_flag(sg_humi_label, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(sg_humi_label, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (thermostat) {
+        lv_obj_remove_flag(sg_sp_pill, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(sg_sp_pill, LV_OBJ_FLAG_HIDDEN);
+    }
+    /* side by side, or the one that's left in the middle */
+    lv_obj_align(sg_humi_label, LV_ALIGN_CENTER, thermostat ? -88 : 0, 0);
+    lv_obj_align(sg_sp_pill, LV_ALIGN_CENTER, humidity ? 88 : 0, 0);
     lv_vendor_disp_unlock();
 }
 

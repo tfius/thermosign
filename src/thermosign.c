@@ -880,6 +880,8 @@ static void __menu_show(void)
     }
     vals[UI_MENU_VISITORS] = sg_set.show_visitors ? "shown" : "hidden";
     vals[UI_MENU_VISIT_SOUND] = sg_set.visitor_sound ? "on" : "off";
+    vals[UI_MENU_SHOW_HEAT] = sg_set.show_thermostat ? "shown" : "hidden";
+    vals[UI_MENU_SHOW_HUMI] = sg_set.show_humidity ? "shown" : "hidden";
     {
         static char ws[36];
         net_wifi_ssid(ws, sizeof(ws));
@@ -982,6 +984,19 @@ static void __menu_select(int item)
         ui_wifi_list_show(NULL, NULL, -1);
         sg_mode = MODE_WIFI_SCAN;
         return;
+    case UI_MENU_SHOW_HEAT:
+    case UI_MENU_SHOW_HUMI: {
+        TS_SETTINGS_T s = sg_set;
+        if (UI_MENU_SHOW_HEAT == item) {
+            s.show_thermostat = !s.show_thermostat;
+        } else {
+            s.show_humidity = !s.show_humidity;
+        }
+        __settings_save(&s);
+        ui_set_row_visible(sg_set.show_humidity, sg_set.show_thermostat);
+        __menu_show();
+        return;
+    }
     case UI_MENU_LOCATION:  // set on the server (a city name needs a keyboard)
         __menu_show();
         return;
@@ -1243,6 +1258,7 @@ static void __main_task(void *arg)
 
     settings_get(&sg_set, &sg_set_ver);
     clock_set_zone(sg_set.tz_min, sg_set.dst);
+    ui_set_row_visible(sg_set.show_humidity, sg_set.show_thermostat);
 
     for (;;) {
         now = tal_system_get_millisecond();
@@ -1254,6 +1270,7 @@ static void __main_task(void *arg)
             sg_set = set;
             sg_set_ver = set_ver;
             clock_set_zone(sg_set.tz_min, sg_set.dst);
+            ui_set_row_visible(sg_set.show_humidity, sg_set.show_thermostat);
             thermo_dirty = true;
             thermo_dirty |= __thermostat_update();
             alarm_dirty = __alarm_update();
@@ -1534,6 +1551,7 @@ void user_main(void)
 
     __button_init();
     TUYA_CALL_ERR_LOG(buzzer_init());
+    buzzer_chime();  // power-on sound (also a quick speaker check)
     TUYA_CALL_ERR_LOG(settings_init());
     TUYA_CALL_ERR_LOG(sdlog_init());
     TUYA_CALL_ERR_LOG(thermo_log_init());

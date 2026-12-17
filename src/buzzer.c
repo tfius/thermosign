@@ -38,6 +38,7 @@ static void __note(uint32_t hz, uint32_t ms)
     uint32_t total = rate * ms / 1000, n = sg_info.frame_size / 2, done = 0, i;
     uint32_t phase = 0, inc = (uint32_t)(((uint64_t)hz << 32) / rate);
     int16_t *s = (int16_t *)sg_frame;
+    OPERATE_RET rt;
 
     while (done < total) {
         for (i = 0; i < n; i++, done++) {
@@ -51,7 +52,11 @@ static void __note(uint32_t hz, uint32_t ms)
             s[i] = (int16_t)(sg_sine64[phase >> 26] * env / 256);
             phase += inc;
         }
-        tdl_audio_play(sg_audio, sg_frame, sg_info.frame_size);
+        rt = tdl_audio_play(sg_audio, sg_frame, sg_info.frame_size);
+        if (OPRT_OK != rt) {
+            PR_ERR("audio play failed: %d", rt);
+            return;
+        }
     }
 }
 
@@ -82,6 +87,7 @@ static void __buzzer_task(void *arg)
         if (!sg_on) {
             if (sg_chime) {
                 sg_chime = false;
+                PR_NOTICE("chime");
                 __note(1319, 220);  // E6 ...
                 __note(1047, 420);  // ... C6
                 __play(sg_silence, 60);
