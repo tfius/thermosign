@@ -258,6 +258,9 @@ ul.cols li { break-inside: avoid; }
 .mini .v svg { width: 100%; display: block; }
 .mini .m-c { position: absolute; top: 74%; left: 0; right: 0; text-align: center; font-size: 6.4cqw; color: #9AA3AD; }
 .mini.noclock .m-k { display: none; }
+.mini .m-ad { position: absolute; top: 85.5%; left: 0; right: 0; transform: translateY(-50%); text-align: center; white-space: nowrap; overflow: hidden; }
+.mini .m-ad span { display: inline-block; font-size: 6.4cqw; font-weight: 700; color: #FFA040; animation: mad 7s linear infinite; }
+@keyframes mad { from { transform: translateX(110cqw); } to { transform: translateX(-110cqw); } }
 
 /* ---------- step / flow lists ---------- */
 .steps { counter-reset: s; display: grid; gap: 12px; }
@@ -433,7 +436,7 @@ pre .k { color: #FFA040; }
               <svg class="d-eye" id="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
               <svg class="d-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
             </div>
-            <div class="d-ad" id="ad"><span id="adText">Topla čokolada in štruklji 3,50 €</span></div>
+            <div class="d-ad" id="ad"><span id="adText">Hot chocolate and štruklji 3,50 €</span></div>
           </div>
         </div>
       </div>
@@ -626,9 +629,10 @@ pre .k { color: #FFA040; }
         <li>Chosen in <b>Settings &rarr; Language</b> on the device, or per device on the server dashboard. Synced like the other settings.</li>
         <li>Everything on screen is translated: views, menus, the date line, weather text and moon phases.</li>
         <li>Fonts chain accented letters (Montserrat) &rarr; Chinese (Noto Sans SC, OFL) &rarr; LVGL's Montserrat.</li>
-        <li>Scrolling messages can be Chinese too, using the characters listed in <code>tools/cjk_ads.txt</code>.</li>
+        <li><b>Messages per language</b>: the dashboard keeps three lists and each sign asks for the list of its language. Switching the language refreshes the messages at once. Chinese messages use the characters listed in <code>tools/cjk_ads.txt</code>.</li>
       </ul>
-      <div style="margin-top:18px">
+      <p class="muted" style="font-size:15px;margin:16px 0 8px">An empty list shows the built-in greeting in that language:</p>
+      <div>
         <span class="pill on">Welcome To Mu</span><span class="pill on">Dobrodošli v Mu</span><span class="pill on">欢迎光临</span>
       </div>
     </div>
@@ -640,7 +644,7 @@ pre .k { color: #FFA040; }
         <text x="64" y="27" style="font-size:24px;font-weight:700;fill:#fff">4.2&deg;</text>
         <text x="65" y="45" style="font-size:13px;font-weight:600;fill:#B8BEC6">Partly cloudy</text>
         <text x="65" y="61" style="font-size:11.5px;fill:#9AA3AD">wind 12 km/h NE</text>
-      </svg></div><span class="m-c">outside &middot; Ljubljana</span></div><figcaption><b>English</b><br>Thursday, 17 Dec</figcaption></figure>
+      </svg></div><span class="m-c">outside &middot; Ljubljana</span><div class="m-ad"><span style="animation-delay:-3.5s">Hot coffee 2 for 1</span></div></div><figcaption><b>English</b><br>Thursday, 17 Dec</figcaption></figure>
       <figure class="vcell"><div class="mini"><span class="m-k">14:27</span><span class="m-t">20.8&deg;</span><div class="v"><svg class="vsvg" viewBox="0 0 200 64" aria-hidden="true">
         <g stroke="#FFA040" stroke-width="2.2" stroke-linecap="round"><line x1="24" y1="8" x2="24" y2="12"/><line x1="12" y1="20" x2="8" y2="20"/><line x1="15.5" y1="11.5" x2="12.7" y2="8.7"/><line x1="32.5" y1="11.5" x2="35.3" y2="8.7"/></g>
         <circle cx="24" cy="22" r="8" fill="#FFC24A"/>
@@ -648,7 +652,7 @@ pre .k { color: #FFA040; }
         <text x="64" y="27" style="font-size:24px;font-weight:700;fill:#fff">4.2&deg;</text>
         <text x="65" y="45" style="font-size:13px;font-weight:600;fill:#B8BEC6">Delno oblačno</text>
         <text x="65" y="61" style="font-size:11.5px;fill:#9AA3AD">veter 12 km/h NE</text>
-      </svg></div><span class="m-c">zunaj &middot; Ljubljana</span></div><figcaption><b>Slovenščina</b><br>četrtek, 17. dec</figcaption></figure>
+      </svg></div><span class="m-c">zunaj &middot; Ljubljana</span><div class="m-ad"><span style="animation-delay:-2.8s">Topla čokolada 3,50 €</span></div></div><figcaption><b>Slovenščina</b><br>četrtek, 17. dec</figcaption></figure>
       <figure class="vcell"><div class="mini"><span class="m-k">14:27</span><span class="m-t">20.8&deg;</span><div class="v"><svg class="vsvg" viewBox="0 0 200 64" aria-hidden="true">
         <g stroke="#FFA040" stroke-width="2.2" stroke-linecap="round"><line x1="24" y1="8" x2="24" y2="12"/><line x1="12" y1="20" x2="8" y2="20"/><line x1="15.5" y1="11.5" x2="12.7" y2="8.7"/><line x1="32.5" y1="11.5" x2="35.3" y2="8.7"/></g>
         <circle cx="24" cy="22" r="8" fill="#FFC24A"/>
@@ -656,7 +660,7 @@ pre .k { color: #FFA040; }
         <text x="64" y="27" style="font-size:24px;font-weight:700;fill:#fff">4.2&deg;</text>
         <text x="65" y="45" style="font-size:13px;font-weight:600;fill:#B8BEC6">多云</text>
         <text x="65" y="61" style="font-size:11.5px;fill:#9AA3AD">风 12 km/h NE</text>
-      </svg></div><span class="m-c">室外 &middot; Ljubljana</span></div><figcaption><b>中文</b><br>12月17日 星期四</figcaption></figure>
+      </svg></div><span class="m-c">室外 &middot; Ljubljana</span><div class="m-ad"><span style="animation-delay:-4.2s">热咖啡买一送一</span></div></div><figcaption><b>中文</b><br>12月17日 星期四</figcaption></figure>
     </div>
   </div>
 </section>
@@ -833,8 +837,8 @@ pre .k { color: #FFA040; }
       <text x="726" y="146" class="sub">readings, visitors, plays</text>
       <rect class="box" x="710" y="172" width="204" height="72" rx="12"/>
       <text x="726" y="196" style="font-weight:700;font-size:15px">Messages</text>
-      <text x="726" y="216" class="sub mono">GET /api/config</text>
-      <text x="726" y="234" class="sub">up to 10, random pick</text>
+      <text x="726" y="216" class="sub mono">GET /api/config?lang=</text>
+      <text x="726" y="234" class="sub">per language, random pick</text>
       <rect class="box" x="710" y="254" width="204" height="114" rx="12"/>
       <text x="726" y="278" style="font-weight:700;font-size:15px">Thermostat</text>
       <text x="726" y="298" class="sub mono">GET /api/config</text>
@@ -910,7 +914,7 @@ pre .k { color: #FFA040; }
         <p class="muted" style="font-size:16px">One Python file, standard library only, on any machine on the same Wi-Fi. It is a stand-in that can be swapped for a production backend.</p>
         <ul class="clean" style="font-size:16px">
           <li>Per-device dashboard: live readings, chart, settings forms</li>
-          <li>Message list: the device keeps up to 10 and picks one at random</li>
+          <li>Three message lists: English, Slovenščina, 中文. Each sign gets the list of its language, keeps up to 10 and picks one at random</li>
           <li>Per-device location &rarr; Open-Meteo weather and sunrise/sunset every 10 min; moon phase</li>
           <li>Visitors per day, week and month; UI language per device</li>
           <li><b>Proof of play</b>: plays, plays with someone in front, plays by tap, last play</li>
@@ -920,7 +924,7 @@ pre .k { color: #FFA040; }
             <thead><tr><th>Message</th><th class="n">Plays</th><th class="n">Seen</th><th class="n">Tap</th><th class="n">Last</th></tr></thead>
             <tbody>
               <tr><td>Fresh coffee 2 for 1 until noon</td><td class="n">48</td><td class="n">41 &middot; 85 %</td><td class="n">6</td><td class="n">14:22</td></tr>
-              <tr><td>Topla čokolada 3,50 €</td><td class="n">37</td><td class="n">29 &middot; 78 %</td><td class="n">4</td><td class="n">13:58</td></tr>
+              <tr><td>Topla čokolada 3,50 € <span class="muted">(sl)</span></td><td class="n">37</td><td class="n">29 &middot; 78 %</td><td class="n">4</td><td class="n">13:58</td></tr>
             </tbody>
           </table>
         </div>
@@ -931,13 +935,13 @@ pre .k { color: #FFA040; }
           <table class="sm">
             <thead><tr><th>Endpoint</th><th>Purpose</th></tr></thead>
             <tbody>
-              <tr><td><code>GET /api/config?id=</code></td><td>Time, messages, settings and revision, location, weather, sun and moon</td></tr>
+              <tr><td><code>GET /api/config?id=&amp;lang=</code></td><td>Time, messages in <code>en</code> / <code>sl</code> / <code>zh</code>, settings and revision, location, weather, sun and moon</td></tr>
               <tr><td><code>POST /api/settings</code></td><td>Device uploads a settings change &rarr; <code>{rev, settings}</code></td></tr>
               <tr><td><code>POST /api/readings</code></td><td>Reading or event: temperature, humidity, motion, setpoint, heating, alarm, measured_at</td></tr>
               <tr><td><code>POST /api/visitors</code></td><td>A finished day, week or month and its count</td></tr>
               <tr><td><code>POST /api/ads</code></td><td>Proof of play: text, source (wake-up or tap), audience, duration</td></tr>
               <tr><td><code>POST /api/device</code></td><td>Change device settings from the web</td></tr>
-              <tr><td><code>POST /api/messages</code></td><td>Replace the message list</td></tr>
+              <tr><td><code>POST /api/messages</code></td><td>Replace the lists: <code>messages</code>, <code>messages_sl</code>, <code>messages_zh</code></td></tr>
               <tr><td><code>GET /api/state</code></td><td>Messages and all devices</td></tr>
               <tr><td><code>GET /</code></td><td>Dashboard</td></tr>
             </tbody>
@@ -1097,10 +1101,9 @@ pre .k { color: #FFA040; }
     };
   });
   var messages = [
-    'Topla čokolada in štruklji 3,50 €',
+    'Hot chocolate and štruklji 3,50 €',
     'Fresh coffee 2 for 1 until noon',
-    '欢迎光临 · 热咖啡买一送一',
-    'Vikend popust: zimske jakne −30 %',
+    'Weekend sale: winter jackets −30 %',
     'Welcome To Mu'
   ];
   var shifts = [[0, 0], [3, 1], [1, 3], [-2, 2], [-3, -1], [-1, -3], [2, -2], [3, 3], [-3, 3]];
