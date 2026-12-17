@@ -34,6 +34,13 @@ server (standard library only) provides logging, messages, settings sync and a d
 - **Messages:** the server returns a random message from its list on every config request;
   default is "Welcome To Mu".
 
+## microSD log
+
+With a FAT32 microSD card in the slot, a reading is appended every minute to
+`/thermosign/YYYY-MM-DD.csv` (local time, `TZ_OFFSET_MIN` in `src/app_config.h`; `nodate.csv`
+until the clock is known from the server). Columns: `time, epoch, uptime_s, temp_c,
+humidity_pct, sensor, setpoint_c, heating, alarm, motion`. Without a card everything else works.
+
 ## Wiring (header H3)
 
 | Module | Pin → H3 |

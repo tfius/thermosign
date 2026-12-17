@@ -17,6 +17,7 @@
  * - Alarm: temperature outside min/max -> red banner + beeps; tap to mute.
  * - Hourly averages go to a local log in flash and are delivered to the server (later, if
  *   offline). Every tap on the background also sends the current reading.
+ * - Every minute a reading is appended to a CSV file per day on the microSD card.
  *
  * Wiring (header H3):
  *   SHT40    VCC -> pin 3 (3V3), GND -> pin 2, SCL  -> pin 4 (IO14), SDA -> pin 5 (IO15)
@@ -41,6 +42,7 @@
 #include "buzzer.h"
 #include "dht11.h"
 #include "net_report.h"
+#include "sdlog.h"
 #include "settings.h"
 #include "sht40.h"
 #include "thermo_log.h"
@@ -823,6 +825,7 @@ static void __main_task(void *arg)
     uint32_t n;
     int32_t motion_ema = 0;  // 0..1000
     bool msg_now, msg_was = false;
+    SYS_TIME_T last_sdlog = 0;
     bool net_expired = false;
 
     (void)arg;
@@ -1010,6 +1013,24 @@ static void __main_task(void *arg)
             }
         }
 
+        /* ---- SD card log ---- */
+        if (now - last_sdlog >= SDLOG_INTERVAL_MS && !first_read) {
+            SDLOG_REC_T r = {
+                .epoch = net_time_now(),
+                .uptime_s = (uint32_t)(now / 1000),
+                .valid = __data_valid(),
+                .temp_x10 = sg_data.temp_x10,
+                .humi_x10 = sg_data.humi_x10,
+                .sensor = sg_sensor_name,
+                .setpoint_x10 = sg_set.setpoint_x10,
+                .heating = sg_heating,
+                .alarm = (UI_ALARM_HIGH == sg_alarm) ? "high" : (UI_ALARM_LOW == sg_alarm) ? "low" : "none",
+                .motion = sg_motion,
+            };
+            last_sdlog = now;
+            sdlog_add(&r);
+        }
+
         /* ---- history / local log ---- */
         if (__hist_tick(&sg_hist_short, now, NULL)) {
             chart_dirty = true;
@@ -1074,6 +1095,7 @@ void user_main(void)
     __button_init();
     TUYA_CALL_ERR_LOG(buzzer_init());
     TUYA_CALL_ERR_LOG(settings_init());
+    TUYA_CALL_ERR_LOG(sdlog_init());
     TUYA_CALL_ERR_LOG(thermo_log_init());
     TUYA_CALL_ERR_LOG(net_report_init());
 

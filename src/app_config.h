@@ -40,6 +40,13 @@
  * and chart can be tried out. A real SHT40/DHT11 takes over as soon as it answers. */
 #define DEMO_WHEN_NO_SENSOR   1
 
+/* Local time for the SD card log file names and times (minutes from UTC; Slovenia: 60 in
+ * winter, 120 in summer). The clock itself comes from the server. */
+#define TZ_OFFSET_MIN        60
+
+/* How often a reading is appended to the SD card log */
+#define SDLOG_INTERVAL_MS    (60 * 1000)
+
 /* Settings PIN (4 digits), changeable on the device and on the server */
 #define DEFAULT_PIN          "0000"
 
