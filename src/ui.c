@@ -64,13 +64,13 @@ LV_FONT_DECLARE(font_msg)  // src/font_msg.c (64 px, scrolling messages)
 #define CHART_DRAW_MS     800   // curve draws itself left to right
 
 #define INTRO_TEMP_Y      -10   // big temperature alone in the middle ...
-#define INTRO_TEMP_Y_CLK  -55   // ... or above the time
+#define INTRO_TEMP_Y_CLK  -72   // ... or above the time (the pair centred on the screen)
 #define CLOCKV_Y          (CONTENT_Y + 4)  // clock view: in the chart area ...
-#define INTRO_CLOCKV_Y    66    // ... under the big temperature on wake-up / fade-out (bold) ...
+#define INTRO_CLOCKV_Y    48    // ... under the big temperature on wake-up / fade-out (bold) ...
 #define MSG_CLOCKV_Y      110   // ... and under the scrolling message (smaller, grey)
 #define CLOCK_FADE_MS     1200  // the time dims away when the message is over
 #define INTRO_HOLD_CLK_MS 1400  // a bit longer when the time is shown too
-#define INTRO_SCALE       512  // 256 = 1x
+#define INTRO_SCALE       384  // 256 = 1x: 1.5x, the digits a little lower than the big clock's
 #define INTRO_HOLD_MS     700
 #define INTRO_SHRINK_MS   600
 #define MARQUEE_SPEED     190  // px/s
