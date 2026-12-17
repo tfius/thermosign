@@ -69,6 +69,12 @@ static volatile bool sg_cfg_requested = true;
 
 static char sg_resp[RESP_BUF_LEN];
 
+static volatile bool sg_scan_req = false, sg_scan_done = false, sg_wifi_change = false;
+static NET_AP_T sg_aps[NET_AP_MAX];
+static int sg_ap_cnt = 0;
+static uint32_t sg_wifi_fails = 0;          // connect attempts since the last success
+static char sg_cur_ssid[SETTINGS_SSID_LEN]; // network of the current attempt
+
 /***********************************************************
 ***********************function define**********************
 ***********************************************************/
@@ -270,7 +276,8 @@ static void __wifi_event_cb(WF_EVENT_E event, void *arg)
         if (OPRT_OK == tal_wifi_get_ip(WF_STATION, &ip)) {
             snprintf(sg_ip, sizeof(sg_ip), "%s", ip.ip);
         }
-        PR_NOTICE("wifi connected, ip %s gw %s", ip.ip, ip.gw);
+        PR_NOTICE("wifi connected to \"%s\", ip %s gw %s", sg_cur_ssid, ip.ip, ip.gw);
+        sg_wifi_fails = 0;
         sg_wifi_up = true;
         sg_status = NET_ST_CONNECTED;
         sg_cfg_requested = true;
@@ -313,14 +320,14 @@ static void __ssid_key(const char *in, char *out, size_t len)
 
 /* Find the real SSID bytes (iPhones may use a typographic apostrophe). A hidden-looking
  * hotspot (iPhone only beacons while its settings page is open) falls back to WIFI_SSID. */
-static void __resolve_ssid(char *ssid, size_t len)
+static void __resolve_ssid(char *ssid, size_t len, const char *wanted)
 {
     AP_IF_S *aps = NULL;
     uint32_t num = 0, i;
     char want[WIFI_SSID_LEN + 1], have[WIFI_SSID_LEN + 1];
 
-    snprintf(ssid, len, "%s", WIFI_SSID);
-    __ssid_key(WIFI_SSID, want, sizeof(want));
+    snprintf(ssid, len, "%s", wanted);
+    __ssid_key(wanted, want, sizeof(want));
 
     if (OPRT_OK != tal_wifi_all_ap_scan(&aps, &num) || NULL == aps) {
         return;
@@ -335,13 +342,66 @@ static void __resolve_ssid(char *ssid, size_t len)
     tal_wifi_release_ap(aps);
 }
 
+/* The network from the settings; after two failures every third attempt tries the built-in
+ * one (secrets.h), so a wrong password typed on the device can't lock it out for good. */
 static void __wifi_connect(void)
 {
     char ssid[WIFI_SSID_LEN + 1];
+    TS_SETTINGS_T st;
+    bool builtin;
 
-    __resolve_ssid(ssid, sizeof(ssid));
-    PR_NOTICE("connecting to \"%s\"", ssid);
-    tal_wifi_station_connect((int8_t *)ssid, (int8_t *)WIFI_PASSWORD);
+    settings_get(&st, NULL);
+    builtin = (0 == st.wifi_ssid[0]) || (sg_wifi_fails >= 2 && 2 == sg_wifi_fails % 3);
+    if (builtin) {
+        __resolve_ssid(ssid, sizeof(ssid), WIFI_SSID);
+    } else {
+        __resolve_ssid(ssid, sizeof(ssid), st.wifi_ssid);
+    }
+    snprintf(sg_cur_ssid, sizeof(sg_cur_ssid), "%s", ssid);
+    PR_NOTICE("connecting to \"%s\"%s", ssid, builtin && st.wifi_ssid[0] ? " (built-in fallback)" : "");
+    sg_wifi_fails++;
+    tal_wifi_station_connect((int8_t *)ssid, (int8_t *)(builtin ? WIFI_PASSWORD : st.wifi_pass));
+}
+
+/* Scan and keep the strongest networks, one entry per name. */
+static void __wifi_scan(void)
+{
+    AP_IF_S *aps = NULL;
+    uint32_t num = 0, i;
+    int n = 0, k, j;
+
+    if (OPRT_OK == tal_wifi_all_ap_scan(&aps, &num) && aps) {
+        for (i = 0; i < num; i++) {
+            const char *name = (const char *)aps[i].ssid;
+            if (!name[0]) {
+                continue;  // hidden
+            }
+            for (k = 0; k < n && strcmp(sg_aps[k].ssid, name); k++) {
+            }
+            if (k < n) {  // seen: keep the stronger one
+                if (aps[i].rssi > sg_aps[k].rssi) {
+                    sg_aps[k].rssi = aps[i].rssi;
+                }
+                continue;
+            }
+            if (n < NET_AP_MAX) {
+                snprintf(sg_aps[n].ssid, sizeof(sg_aps[n].ssid), "%s", name);
+                sg_aps[n].rssi = aps[i].rssi;
+                sg_aps[n].open = (0 == aps[i].security);
+                n++;
+            }
+        }
+        tal_wifi_release_ap(aps);
+    }
+    for (k = 1; k < n; k++) {  // strongest first
+        for (j = k; j > 0 && sg_aps[j].rssi > sg_aps[j - 1].rssi; j--) {
+            NET_AP_T t = sg_aps[j];
+            sg_aps[j] = sg_aps[j - 1];
+            sg_aps[j - 1] = t;
+        }
+    }
+    sg_ap_cnt = n;
+    PR_NOTICE("wifi scan: %d networks", n);
 }
 
 static void __make_id(void)
@@ -528,7 +588,7 @@ static void __push_settings(void)
 {
     TS_SETTINGS_T st;
     uint32_t token;
-    char json[512], sp[16], mn[16], mx[16];
+    char json[640], sp[16], mn[16], mx[16];
     char *body;
     cJSON *root, *it;
     int status;
@@ -541,9 +601,9 @@ static void __push_settings(void)
     __fmt_x10(mx, sizeof(mx), st.max_set, st.max_x10);
     snprintf(json, sizeof(json),
              "{\"id\":\"%s\",\"settings\":{\"setpoint\":%s,\"temp_min\":%s,\"temp_max\":%s,\"pin\":\"%s\","
-             "\"log_ip\":\"%s\",\"msg_ip\":\"%s\",\"thermo_ip\":\"%s\",\"tz_min\":%d,\"dst\":%s,\"show_visitors\":%s,\"visitor_sound\":%s}}",
+             "\"log_ip\":\"%s\",\"msg_ip\":\"%s\",\"thermo_ip\":\"%s\",\"tz_min\":%d,\"dst\":%s,\"show_visitors\":%s,\"visitor_sound\":%s,\"wifi_ssid\":\"%s\"}}",
              sg_id, sp, mn, mx, st.pin, st.log_ip, st.msg_ip, st.thermo_ip, st.tz_min, st.dst ? "true" : "false",
-             st.show_visitors ? "true" : "false", st.visitor_sound ? "true" : "false");
+             st.show_visitors ? "true" : "false", st.visitor_sound ? "true" : "false", sg_cur_ssid);
 
     status = __http(st.thermo_ip, "POST", "/api/settings", json, &body);
     if (200 != status || NULL == body) {
@@ -623,6 +683,19 @@ static void __net_task(void *arg)
 
     for (;;) {
         now = tal_system_get_millisecond();
+        if (sg_wifi_change) {  // other network chosen on the device
+            sg_wifi_change = false;
+            sg_wifi_fails = 0;
+            tal_wifi_station_disconnect();
+            sg_wifi_up = false;
+            sg_status = NET_ST_CONNECTING;
+            last_attempt = 0;
+        }
+        if (sg_scan_req) {
+            sg_scan_req = false;
+            __wifi_scan();
+            sg_scan_done = true;
+        }
         if (!sg_wifi_up && (0 == last_attempt || now - last_attempt >= RECONNECT_INTERVAL_MS)) {
             last_attempt = now;
             __wifi_connect();
@@ -733,6 +806,36 @@ void net_config_refresh(void)
 {
     sg_cfg_requested = true;
     tal_semaphore_post(sg_sem);
+}
+
+void net_wifi_scan_start(void)
+{
+    sg_scan_done = false;
+    sg_scan_req = true;
+    tal_semaphore_post(sg_sem);
+}
+
+int net_wifi_scan_result(NET_AP_T *list, int max)
+{
+    int n;
+
+    if (!sg_scan_done) {
+        return -1;
+    }
+    n = (sg_ap_cnt < max) ? sg_ap_cnt : max;
+    memcpy(list, sg_aps, n * sizeof(NET_AP_T));
+    return n;
+}
+
+void net_wifi_changed(void)
+{
+    sg_wifi_change = true;
+    tal_semaphore_post(sg_sem);
+}
+
+void net_wifi_ssid(char *out, size_t len)
+{
+    snprintf(out, len, "%s", sg_cur_ssid[0] ? sg_cur_ssid : WIFI_SSID);
 }
 
 void net_settings_changed(void)

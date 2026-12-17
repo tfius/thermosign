@@ -79,6 +79,27 @@ void net_config_refresh(void);
 /** Settings were changed on the device: upload them as soon as possible. */
 void net_settings_changed(void);
 
+/* ---- Wi-Fi networks ---- */
+#define NET_AP_MAX 12
+
+typedef struct {
+    char ssid[33];
+    int8_t rssi;
+    bool open;  // no password
+} NET_AP_T;
+
+/** Start a scan in the background; poll net_wifi_scan_result(). */
+void net_wifi_scan_start(void);
+
+/** Number of networks found (strongest first), or -1 while still scanning. */
+int net_wifi_scan_result(NET_AP_T *list, int max);
+
+/** The Wi-Fi network in the settings changed: reconnect. */
+void net_wifi_changed(void);
+
+/** SSID the device is connected to (or trying). */
+void net_wifi_ssid(char *out, size_t len);
+
 /** Unix time from the server clock, 0 until the first config was received. */
 uint32_t net_time_now(void);
 

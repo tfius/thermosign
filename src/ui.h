@@ -32,6 +32,7 @@ typedef enum {
     UI_MENU_VISITORS,  // shown / hidden on the sign
     UI_MENU_VISIT_SOUND,
     UI_MENU_LOCATION,  // read-only: set on the server
+    UI_MENU_WIFI,
     UI_MENU_PIN,
     UI_MENU_CLOSE,
     UI_MENU_COUNT
@@ -109,7 +110,7 @@ void ui_skip_intro(void);
 
 /* Fade-out: the temperature grows back to the middle (the rest dissolves), stays a moment and
  * dissolves too; ui_outro_ms() long. ui_restore_main() animates back from wherever it got to. */
-void ui_play_outro(void);
+void ui_play_outro(bool with_clock);  // the clock view appears under it and goes with it
 uint32_t ui_outro_ms(void);
 void ui_restore_main(void);
 
@@ -132,6 +133,13 @@ void ui_editor_show(const char *title, UI_FMT_E fmt, int16_t value, int16_t min,
                     bool allow_off, bool off);
 void ui_editor_title(const char *title);
 UI_RESULT_E ui_take_editor(int16_t *value_x10, bool *off);
+
+/* Wi-Fi: list of networks (@n < 0: "Scanning..."), then a password keyboard */
+void ui_wifi_list_show(const char *const *names, const int8_t *rssi, int n);
+int ui_take_wifi_pick(void);  // index, -2 = back, -1 = nothing yet
+
+void ui_text_show(const char *title, const char *initial, bool password);
+UI_RESULT_E ui_take_text(char *out, size_t len);
 
 void ui_close_overlays(void);
 

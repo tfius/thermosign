@@ -13,7 +13,7 @@
 #include "settings.h"
 
 #define SETTINGS_KV_KEY "ts_set"
-#define SETTINGS_MAGIC  0x54535335  // "TSS5"
+#define SETTINGS_MAGIC  0x54535336  // "TSS6"
 
 typedef struct {
     uint32_t magic;

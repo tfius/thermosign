@@ -63,7 +63,7 @@ DEFAULT_STATE = {
 }
 SHARED_KEYS = ("setpoint", "temp_min", "temp_max", "pin", "show_visitors", "visitor_sound")
 DEFAULT_LOCATION = {"name": "Ljubljana", "lat": 46.0569, "lon": 14.5058}
-IP_KEYS = ("log_ip", "msg_ip", "thermo_ip", "tz_min", "dst")  # device-owned: backup only
+IP_KEYS = ("log_ip", "msg_ip", "thermo_ip", "tz_min", "dst", "wifi_ssid")  # device-owned: backup only
 
 lock = threading.Lock()
 
@@ -142,7 +142,7 @@ def clean_settings(new, old=None):
     out["pin"] = pin
     for k in IP_KEYS:
         if k in new:
-            out[k] = new[k] if k in ("tz_min", "dst") else str(new[k])[:15]
+            out[k] = new[k] if k in ("tz_min", "dst") else str(new[k])[:32]
     return out
 
 
@@ -388,8 +388,8 @@ def device_html(dev_id, dev, records):
         <option value=true {'selected' if st.get('visitor_sound', True) else ''}>on</option>
         <option value=false {'' if st.get('visitor_sound', True) else 'selected'}>off</option></select></label>
     </div>
-    <p class=muted>Servers (set on the device): log {v(st.get('log_ip'))} · messages {v(st.get('msg_ip'))} ·
-       thermostat {v(st.get('thermo_ip'))}</p>
+    <p class=muted>Set on the device: Wi-Fi {v(st.get('wifi_ssid'))} · servers: log {v(st.get('log_ip'))} ·
+       messages {v(st.get('msg_ip'))} · thermostat {v(st.get('thermo_ip'))}</p>
     <button>Save for this device</button>
   </form>
 </section>"""

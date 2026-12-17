@@ -102,6 +102,9 @@ typedef enum {
     MODE_PIN_NEW2,
     MODE_EDIT_HOUR,  // set the time by hand: hour, then minute
     MODE_EDIT_MIN,
+    MODE_WIFI_SCAN,  // Wi-Fi: scanning, list, password
+    MODE_WIFI_LIST,
+    MODE_WIFI_PASS,
 } UI_MODE_E;
 
 typedef struct {
@@ -169,6 +172,9 @@ static UI_MODE_E sg_mode = MODE_NORMAL;
 static int sg_edit_item = 0;
 static char sg_new_pin[SETTINGS_PIN_LEN + 1];
 static int sg_new_hour = 0;
+static NET_AP_T sg_aps[NET_AP_MAX];
+static int sg_ap_n = 0;
+static char sg_pick_ssid[SETTINGS_SSID_LEN];
 
 /***********************************************************
 ***********************function define**********************
@@ -794,6 +800,7 @@ static void __screen_wake(void)
         tal_system_sleep(60);  // let LVGL draw the first frame before lighting up
     } else {
         ui_restore_main();  // woken up during the fade-out
+        __refresh_chart(false);  // the view below (the clock went with the outro)
     }
     sg_screen = SCREEN_ON;
     PR_NOTICE("screen on");
@@ -873,6 +880,11 @@ static void __menu_show(void)
     }
     vals[UI_MENU_VISITORS] = sg_set.show_visitors ? "shown" : "hidden";
     vals[UI_MENU_VISIT_SOUND] = sg_set.visitor_sound ? "on" : "off";
+    {
+        static char ws[36];
+        net_wifi_ssid(ws, sizeof(ws));
+        vals[UI_MENU_WIFI] = ws;
+    }
 
     __fmt_temp(sp, sizeof(sp), true, sg_set.setpoint_x10);
     __fmt_temp(mn, sizeof(mn), sg_set.min_set, sg_set.min_x10);
@@ -965,6 +977,11 @@ static void __menu_select(int item)
         __menu_show();
         return;
     }
+    case UI_MENU_WIFI:
+        net_wifi_scan_start();
+        ui_wifi_list_show(NULL, NULL, -1);
+        sg_mode = MODE_WIFI_SCAN;
+        return;
     case UI_MENU_LOCATION:  // set on the server (a city name needs a keyboard)
         __menu_show();
         return;
@@ -1091,6 +1108,63 @@ static void __settings_step(bool gear)
             __menu_show();
         }
         break;
+
+    case MODE_WIFI_SCAN:
+        if (ui_take_wifi_pick() == -2) {
+            __menu_show();
+            break;
+        }
+        sg_ap_n = net_wifi_scan_result(sg_aps, NET_AP_MAX);
+        if (sg_ap_n >= 0) {
+            const char *names[NET_AP_MAX];
+            int8_t rssi[NET_AP_MAX];
+            for (int i = 0; i < sg_ap_n; i++) {
+                names[i] = sg_aps[i].ssid;
+                rssi[i] = sg_aps[i].rssi;
+            }
+            ui_wifi_list_show(names, rssi, sg_ap_n);
+            sg_mode = MODE_WIFI_LIST;
+        }
+        break;
+
+    case MODE_WIFI_LIST:
+        item = ui_take_wifi_pick();
+        if (-2 == item) {
+            __menu_show();
+        } else if (item >= 0 && item < sg_ap_n) {
+            snprintf(sg_pick_ssid, sizeof(sg_pick_ssid), "%s", sg_aps[item].ssid);
+            if (sg_aps[item].open) {  // no password needed
+                s = sg_set;
+                snprintf(s.wifi_ssid, sizeof(s.wifi_ssid), "%s", sg_pick_ssid);
+                s.wifi_pass[0] = '\0';
+                __settings_save(&s);
+                net_wifi_changed();
+                __menu_show();
+            } else {
+                char title[64];
+                snprintf(title, sizeof(title), "Password: %s", sg_pick_ssid);
+                ui_text_show(title, "", true);
+                sg_mode = MODE_WIFI_PASS;
+            }
+        }
+        break;
+
+    case MODE_WIFI_PASS: {
+        char pass[SETTINGS_PASS_LEN];
+        r = ui_take_text(pass, sizeof(pass));
+        if (UI_RESULT_CANCEL == r) {
+            __menu_show();
+        } else if (UI_RESULT_OK == r) {
+            s = sg_set;
+            snprintf(s.wifi_ssid, sizeof(s.wifi_ssid), "%s", sg_pick_ssid);
+            snprintf(s.wifi_pass, sizeof(s.wifi_pass), "%s", pass);
+            __settings_save(&s);
+            PR_NOTICE("wifi: switching to \"%s\"", sg_pick_ssid);
+            net_wifi_changed();
+            __menu_show();
+        }
+        break;
+    }
 
     case MODE_PIN_NEW1:
         r = ui_take_entry(buf, sizeof(buf));
@@ -1247,7 +1321,10 @@ static void __main_task(void *arg)
             last_activity = now - SCREEN_TIMEOUT_MS;  // the fade runs from here
             sg_next_view = __view_next(sg_view);       // the next wake-up continues from here
             sg_screen = SCREEN_FADING;
-            ui_play_outro();
+            {
+                CLOCK_TM_T tm;
+                ui_play_outro(clock_local(&tm));
+            }
             PR_NOTICE("screen fading");
         }
         if (SCREEN_FADING == sg_screen) {
@@ -1464,7 +1541,7 @@ void user_main(void)
     TUYA_CALL_ERR_LOG(net_report_init());
 
     THREAD_CFG_T thrd_param = {0};
-    thrd_param.stackDepth = 1024 * 6;
+    thrd_param.stackDepth = 1024 * 16;  // icons are drawn on a canvas from this thread (LVGL software renderer)
     thrd_param.priority = THREAD_PRIO_2;
     thrd_param.thrdname = "thermosign";
     TUYA_CALL_ERR_LOG(tal_thread_create_and_start(&sg_main_thrd, NULL, NULL, __main_task, NULL, &thrd_param));
