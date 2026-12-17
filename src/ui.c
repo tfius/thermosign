@@ -16,6 +16,8 @@
  *   +198  gear icon -> settings
  *
  * A thin arc along the round edge counts down to the screen timeout (on top of everything).
+ * While a message scrolls it shows the message's progress instead (empty -> full), so it
+ * runs straight into the countdown.
  *
  * Full-screen overlays (all black, they swallow taps): PIN/IP keypad, settings menu,
  * number editor. Touch callbacks only latch results; the main task drives the flow.
@@ -101,6 +103,7 @@ static lv_obj_t *sg_alarm_label;
 static lv_obj_t *sg_gear;
 static lv_obj_t *sg_countdown;
 static int32_t sg_countdown_val = -1;
+static int32_t sg_mq_from, sg_mq_to;  // marquee start/end x, for the progress arc
 static lv_obj_t *sg_motion_eye;
 static int32_t sg_temp_pos = 1000;  // intro/outro position of the temperature (0 big .. 1000 final)
 static int32_t sg_motion_level = -1;
@@ -230,9 +233,29 @@ static void __opa_cb(void *var, int32_t v)
     lv_obj_set_style_opa(var, (lv_opa_t)v, 0);
 }
 
+/* Set the edge arc (call with the LVGL lock held or from the LVGL thread). */
+static void __arc_set(int32_t v)
+{
+    v = (v < 0) ? 0 : (v > 1000) ? 1000 : v;
+    v = v / 5 * 5;  // ~0.5 % steps: fewer redraws, still smooth
+    if (v == sg_countdown_val) {
+        return;
+    }
+    lv_arc_set_value(sg_countdown, v);
+    /* grey that is light when full and darkens towards empty */
+    lv_obj_set_style_arc_color(sg_countdown,
+                               lv_color_mix(lv_color_hex(COUNTDOWN_FULL), lv_color_hex(COUNTDOWN_EMPTY),
+                                            (uint8_t)(v * 255 / 1000)),
+                               LV_PART_INDICATOR);
+    sg_countdown_val = v;
+}
+
 static void __marquee_cb(void *var, int32_t v)
 {
     lv_obj_align(var, LV_ALIGN_LEFT_MID, v, 0);
+    if (sg_mq_from != sg_mq_to) {  // edge arc fills up as the message goes by
+        __arc_set((int32_t)(((int64_t)(v - sg_mq_from) * 1000) / (sg_mq_to - sg_mq_from)));
+    }
 }
 
 static void __fade_in(lv_obj_t *obj, uint32_t ms)
@@ -301,6 +324,9 @@ static void __marquee_start(lv_anim_completed_cb_t done)
     from = MARQUEE_RTL ? bw : -lw;
     to = MARQUEE_RTL ? -lw : bw;
     lv_obj_align(sg_msg_label, LV_ALIGN_LEFT_MID, from, 0);
+    sg_mq_from = from;
+    sg_mq_to = to;
+    __arc_set(0);
 
     lv_anim_init(&m);
     lv_anim_set_var(&m, sg_msg_label);
@@ -835,6 +861,7 @@ void ui_play_intro(const char *message)
     lv_obj_set_style_opa(sg_msg_box, LV_OPA_COVER, 0);
     lv_obj_set_style_opa(sg_row, LV_OPA_TRANSP, 0);
     __temp_intro_cb(sg_temp_label, 0);  // big and centred
+    __arc_set(0);                       // fills up with the message, then counts down
 
     /* 1. hold, then shrink + move the temperature up */
     lv_anim_init(&a);
@@ -1146,20 +1173,10 @@ void ui_blank(bool blank)
 
 void ui_set_countdown(uint32_t permille)
 {
-    int32_t v = (int32_t)(permille > 1000 ? 1000 : permille);
-
-    v = v / 5 * 5;  // ~0.5 % steps: fewer redraws, still smooth
-    if (v == sg_countdown_val) {
-        return;
-    }
     lv_vendor_disp_lock();
-    lv_arc_set_value(sg_countdown, v);
-    /* grey that darkens towards the end */
-    lv_obj_set_style_arc_color(sg_countdown,
-                               lv_color_mix(lv_color_hex(COUNTDOWN_FULL), lv_color_hex(COUNTDOWN_EMPTY),
-                                            (uint8_t)(v * 255 / 1000)),
-                               LV_PART_INDICATOR);
-    sg_countdown_val = v;
+    if (!sg_intro && !sg_ad) {  // while a message plays the arc shows its progress
+        __arc_set((int32_t)permille);
+    }
     lv_vendor_disp_unlock();
 }
 
