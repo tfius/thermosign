@@ -27,6 +27,7 @@
 
 #include "app_config.h"
 #include "net_report.h"
+#include "clock.h"
 #include "settings.h"
 #include "thermo_log.h"
 
@@ -61,7 +62,6 @@ static NET_REPORT_T sg_pending;
 static NET_CONFIG_T sg_cfg;
 static volatile bool sg_cfg_requested = true;
 
-static int64_t sg_epoch_base = 0;  // server unix time minus uptime, 0 = unknown
 
 static char sg_resp[RESP_BUF_LEN];
 
@@ -75,7 +75,7 @@ static uint32_t __uptime_s(void)
 
 uint32_t net_time_now(void)
 {
-    return sg_epoch_base ? (uint32_t)(sg_epoch_base + __uptime_s()) : 0;
+    return clock_now();
 }
 
 /* ---------------- config / settings JSON ---------------- */
@@ -90,7 +90,7 @@ static void __apply_time(cJSON *root)
     cJSON *it = cJSON_GetObjectItemCaseSensitive(root, "now");
 
     if (cJSON_IsNumber(it) && it->valuedouble > 1600000000.0) {
-        sg_epoch_base = (int64_t)it->valuedouble - __uptime_s();
+        clock_sync((uint32_t)it->valuedouble);
     }
 }
 
@@ -467,8 +467,8 @@ static void __push_settings(void)
     __fmt_x10(mx, sizeof(mx), st.max_set, st.max_x10);
     snprintf(json, sizeof(json),
              "{\"id\":\"%s\",\"settings\":{\"setpoint\":%s,\"temp_min\":%s,\"temp_max\":%s,\"pin\":\"%s\","
-             "\"log_ip\":\"%s\",\"msg_ip\":\"%s\",\"thermo_ip\":\"%s\"}}",
-             sg_id, sp, mn, mx, st.pin, st.log_ip, st.msg_ip, st.thermo_ip);
+             "\"log_ip\":\"%s\",\"msg_ip\":\"%s\",\"thermo_ip\":\"%s\",\"tz_min\":%d,\"dst\":%s}}",
+             sg_id, sp, mn, mx, st.pin, st.log_ip, st.msg_ip, st.thermo_ip, st.tz_min, st.dst ? "true" : "false");
 
     status = __http(st.thermo_ip, "POST", "/api/settings", json, &body);
     if (200 != status || NULL == body) {

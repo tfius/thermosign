@@ -6,6 +6,7 @@
 #define __UI_H__
 
 #include "tuya_cloud_types.h"
+#include "clock.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -24,6 +25,9 @@ typedef enum {
     UI_MENU_LOG_IP,
     UI_MENU_MSG_IP,
     UI_MENU_THERMO_IP,
+    UI_MENU_TIME,
+    UI_MENU_TZ,
+    UI_MENU_DST,
     UI_MENU_PIN,
     UI_MENU_CLOSE,
     UI_MENU_COUNT
@@ -33,6 +37,12 @@ typedef enum {
     UI_ENTRY_PIN = 0,  // 4 digits, shown as *, submits on the 4th digit
     UI_ENTRY_IP,       // digits and '.', submit with the check button
 } UI_ENTRY_E;
+
+typedef enum {
+    UI_FMT_TEMP = 0,  // x10 -> "21.5 °C"
+    UI_FMT_TZ,        // minutes -> "UTC+1" / "UTC+5:30"
+    UI_FMT_INT2,      // -> "07"
+} UI_FMT_E;
 
 typedef enum {
     UI_RESULT_NONE = 0,
@@ -57,6 +67,12 @@ typedef struct {
 
 /* Chart view; @animate: the curve draws itself left to right. */
 void ui_show_chart(const UI_CHART_T *c, bool animate);
+/* Clock view: big time (slides in), date, seconds line. ui_set_clock() keeps it and the
+ * small clock at the top current; call it every loop (it only redraws what changed). */
+void ui_show_clock(bool animate);
+void ui_fmt_tz(char *buf, size_t len, int32_t minutes);  // "UTC+1", "UTC+5:30"
+void ui_set_clock(bool valid, const CLOCK_TM_T *tm);
+
 /* Trend view: rate in °C/h x10, forecast in 30 min, 24 h range for the caption. */
 void ui_show_trend(bool valid, int16_t rate_x10, int16_t in30_x10, bool range_valid, int16_t lo_x10, int16_t hi_x10,
                    bool animate);
@@ -90,7 +106,7 @@ void ui_entry_show(UI_ENTRY_E mode, const char *title, const char *initial);
 void ui_entry_title(const char *title);  // feedback ("Wrong PIN"); also clears the input
 UI_RESULT_E ui_take_entry(char *out, size_t len);
 
-void ui_editor_show(const char *title, int16_t value_x10, int16_t min_x10, int16_t max_x10, int16_t step_x10,
+void ui_editor_show(const char *title, UI_FMT_E fmt, int16_t value, int16_t min, int16_t max, int16_t step,
                     bool allow_off, bool off);
 void ui_editor_title(const char *title);
 UI_RESULT_E ui_take_editor(int16_t *value_x10, bool *off);

@@ -13,7 +13,7 @@
 #include "settings.h"
 
 #define SETTINGS_KV_KEY "ts_set"
-#define SETTINGS_MAGIC  0x54535332  // "TSS2"
+#define SETTINGS_MAGIC  0x54535333  // "TSS3"
 
 typedef struct {
     uint32_t magic;
@@ -43,6 +43,8 @@ static void __defaults(TS_SETTINGS_T *s)
     snprintf(s->log_ip, sizeof(s->log_ip), "%s", REPORT_SERVER_IP);
     snprintf(s->msg_ip, sizeof(s->msg_ip), "%s", REPORT_SERVER_IP);
     snprintf(s->thermo_ip, sizeof(s->thermo_ip), "%s", REPORT_SERVER_IP);
+    s->tz_min = DEFAULT_TZ_MIN;
+    s->dst = DEFAULT_DST;
 }
 
 bool settings_ip_valid(const char *ip)
@@ -166,7 +168,7 @@ void settings_sync_remote(bool has_record, uint32_t rev, const TS_SETTINGS_T *re
             __save();
         }
     } else if (!sg_st.dirty && rev != sg_st.rev) {
-        /* adopt shared settings only; addresses stay device-owned */
+        /* adopt shared settings only; addresses and time zone stay device-owned */
         sg_st.s.setpoint_x10 = remote->setpoint_x10;
         sg_st.s.min_set = remote->min_set;
         sg_st.s.max_set = remote->max_set;

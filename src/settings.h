@@ -33,6 +33,8 @@ typedef struct {
     char log_ip[SETTINGS_IP_LEN];     // readings / local-log delivery
     char msg_ip[SETTINGS_IP_LEN];     // random messages
     char thermo_ip[SETTINGS_IP_LEN];  // thermostat, alarm limits, settings backup, clock
+    int16_t tz_min;                   // local time: minutes from UTC (device-owned)
+    bool dst;                         // + EU summer time (device-owned)
 } TS_SETTINGS_T;
 
 /** Load from flash (defaults from app_config.h). Call after tal_kv_init(). */

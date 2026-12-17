@@ -8,8 +8,8 @@
  *   back to the middle as it dissolves). The motion sensor is ignored while the screen is on and
  *   listened to again once it starts fading: motion then brings it back (a "heartbeat"), or
  *   wakes it up when it is off.
- * - Chart area: during the 15 s countdown it steps 1 h (+ forecast) -> 24 h (+ yesterday) ->
- *   trend, 5 s each. A tap jumps to the next view (and restarts the countdown); a tap on the
+ * - Chart area: during the 15 s countdown it steps clock -> 1 h (+ forecast) -> 24 h
+ *   (+ yesterday) -> trend. A tap jumps to the next view (and restarts the countdown); a tap on the
  *   trend plays a random ad from the server, then it starts again at 1 h.
  * - Settings (gear icon, PIN): thermostat setpoint, alarm limits, server addresses, PIN.
  *   Synced with the thermostat server per device ID (see settings.h). "HEAT" = simulated
@@ -40,6 +40,7 @@
 
 #include "app_config.h"
 #include "buzzer.h"
+#include "clock.h"
 #include "dht11.h"
 #include "net_report.h"
 #include "sdlog.h"
@@ -91,6 +92,8 @@ typedef enum {
     MODE_EDIT_IP,
     MODE_PIN_NEW1,
     MODE_PIN_NEW2,
+    MODE_EDIT_HOUR,  // set the time by hand: hour, then minute
+    MODE_EDIT_MIN,
 } UI_MODE_E;
 
 typedef struct {
@@ -117,16 +120,17 @@ static volatile bool sg_button_evt = false;
 static TEMP_HIST_T sg_hist_short;
 static TEMP_HIST_T sg_hist_long;
 typedef enum {
-    VIEW_1H = 0,
+    VIEW_CLOCK = 0,
+    VIEW_1H,
     VIEW_24H,
     VIEW_TREND,
     VIEW_COUNT
 } VIEW_E;
-#define VIEW_STEP_MS  (5 * 1000)  // auto-advance through the views during the countdown
+#define VIEW_STEP_MS  3750  // auto-advance through the 4 views during the 15 s countdown
 #define FORECAST_PTS  6           // 30 min ahead on the 1 h chart
 
-static int sg_view_base = VIEW_1H;  // view the countdown started from (a tap moves it on)
-static int sg_view = VIEW_1H;       // view on screen
+static int sg_view_base = VIEW_CLOCK;  // view the countdown started from (a tap moves it on)
+static int sg_view = VIEW_CLOCK;       // view on screen
 static int16_t sg_yesterday[HIST_LONG_LEN + 1];  // same hours 24 h earlier, for the 24 h chart
 static SCREEN_STATE_E sg_screen = SCREEN_OFF;
 
@@ -144,6 +148,7 @@ static bool sg_alarm_muted = false;
 static UI_MODE_E sg_mode = MODE_NORMAL;
 static int sg_edit_item = 0;
 static char sg_new_pin[SETTINGS_PIN_LEN + 1];
+static int sg_new_hour = 0;
 
 /***********************************************************
 ***********************function define**********************
@@ -275,6 +280,10 @@ static void __refresh_chart(bool animate)
 
     if (VIEW_TREND == sg_view) {
         __show_trend(animate);
+        return;
+    }
+    if (VIEW_CLOCK == sg_view) {
+        ui_show_clock(animate);
         return;
     }
     c.setpoint_x10 = sg_set.setpoint_x10;
@@ -551,7 +560,7 @@ static void __screen_wake(void)
     if (SCREEN_OFF == sg_screen) {
         char msg[NET_MSG_MAX];
 
-        sg_view_base = sg_view = VIEW_1H;
+        sg_view_base = sg_view = VIEW_CLOCK;
         __refresh_all();
         ui_blank(false);
         net_message_random(msg, sizeof(msg));
@@ -617,8 +626,19 @@ static void __button_init(void)
 
 static void __menu_show(void)
 {
-    static char sp[16], mn[16], mx[16];
+    static char sp[16], mn[16], mx[16], tm_s[8], tz[16];
     const char *vals[UI_MENU_COUNT] = {0};
+    CLOCK_TM_T tm;
+
+    if (clock_local(&tm)) {
+        snprintf(tm_s, sizeof(tm_s), "%02d:%02d", tm.hour, tm.min);
+    } else {
+        snprintf(tm_s, sizeof(tm_s), "--:--");
+    }
+    ui_fmt_tz(tz, sizeof(tz), sg_set.tz_min);
+    vals[UI_MENU_TIME] = tm_s;
+    vals[UI_MENU_TZ] = tz;
+    vals[UI_MENU_DST] = sg_set.dst ? "EU auto" : "off";
 
     __fmt_temp(sp, sizeof(sp), true, sg_set.setpoint_x10);
     __fmt_temp(mn, sizeof(mn), sg_set.min_set, sg_set.min_x10);
@@ -658,15 +678,15 @@ static void __menu_select(int item)
 
     switch (item) {
     case UI_MENU_THERMOSTAT:
-        ui_editor_show("Thermostat", sg_set.setpoint_x10, SETPOINT_MIN_X10, SETPOINT_MAX_X10, SETPOINT_STEP_X10, false,
+        ui_editor_show("Thermostat", UI_FMT_TEMP, sg_set.setpoint_x10, SETPOINT_MIN_X10, SETPOINT_MAX_X10, SETPOINT_STEP_X10, false,
                        false);
         break;
     case UI_MENU_MIN:
-        ui_editor_show("Alarm below", sg_set.min_set ? sg_set.min_x10 : ALARM_DEFAULT_MIN_X10, ALARM_RANGE_MIN_X10,
+        ui_editor_show("Alarm below", UI_FMT_TEMP, sg_set.min_set ? sg_set.min_x10 : ALARM_DEFAULT_MIN_X10, ALARM_RANGE_MIN_X10,
                        ALARM_RANGE_MAX_X10, SETPOINT_STEP_X10, true, !sg_set.min_set);
         break;
     case UI_MENU_MAX:
-        ui_editor_show("Alarm above", sg_set.max_set ? sg_set.max_x10 : ALARM_DEFAULT_MAX_X10, ALARM_RANGE_MIN_X10,
+        ui_editor_show("Alarm above", UI_FMT_TEMP, sg_set.max_set ? sg_set.max_x10 : ALARM_DEFAULT_MAX_X10, ALARM_RANGE_MIN_X10,
                        ALARM_RANGE_MAX_X10, SETPOINT_STEP_X10, true, !sg_set.max_set);
         break;
     case UI_MENU_LOG_IP:
@@ -676,6 +696,24 @@ static void __menu_select(int item)
         sg_edit_item = item;
         sg_mode = MODE_EDIT_IP;
         return;
+    case UI_MENU_TIME: {
+        CLOCK_TM_T tm;
+        bool ok = clock_local(&tm);
+        ui_editor_show("Hour", UI_FMT_INT2, ok ? tm.hour : 12, 0, 23, 1, false, false);
+        sg_mode = MODE_EDIT_HOUR;
+        return;
+    }
+    case UI_MENU_TZ:
+        ui_editor_show("Time zone", UI_FMT_TZ, sg_set.tz_min, -720, 840, 30, false, false);
+        break;
+    case UI_MENU_DST: {
+        TS_SETTINGS_T s = sg_set;
+        s.dst = !s.dst;
+        __settings_save(&s);
+        clock_set_zone(s.tz_min, s.dst);
+        __menu_show();
+        return;
+    }
     case UI_MENU_PIN:
         ui_entry_show(UI_ENTRY_PIN, "New PIN", "");
         sg_mode = MODE_PIN_NEW1;
@@ -741,6 +779,9 @@ static void __settings_step(bool gear)
             s = sg_set;
             if (UI_MENU_THERMOSTAT == sg_edit_item) {
                 s.setpoint_x10 = v;
+            } else if (UI_MENU_TZ == sg_edit_item) {
+                s.tz_min = v;
+                clock_set_zone(s.tz_min, s.dst);
             } else if (UI_MENU_MIN == sg_edit_item) {
                 s.min_set = !off;
                 s.min_x10 = off ? s.min_x10 : v;
@@ -771,6 +812,28 @@ static void __settings_step(bool gear)
             PR_NOTICE("server %d -> %s", sg_edit_item, buf);
             __settings_save(&s);
             net_config_refresh();
+            __menu_show();
+        }
+        break;
+
+    case MODE_EDIT_HOUR:
+        r = ui_take_editor(&v, &off);
+        if (UI_RESULT_CANCEL == r) {
+            __menu_show();
+        } else if (UI_RESULT_OK == r) {
+            CLOCK_TM_T tm;
+            sg_new_hour = v;
+            ui_editor_show("Minute", UI_FMT_INT2, clock_local(&tm) ? tm.min : 0, 0, 59, 1, false, false);
+            sg_mode = MODE_EDIT_MIN;
+        }
+        break;
+
+    case MODE_EDIT_MIN:
+        r = ui_take_editor(&v, &off);
+        if (UI_RESULT_CANCEL == r) {
+            __menu_show();
+        } else if (UI_RESULT_OK == r) {
+            clock_set_local(sg_new_hour, v);  // the server time corrects it again when reachable
             __menu_show();
         }
         break;
@@ -851,6 +914,7 @@ static void __main_task(void *arg)
     __yesterday_update();
 
     settings_get(&sg_set, &sg_set_ver);
+    clock_set_zone(sg_set.tz_min, sg_set.dst);
 
     for (;;) {
         now = tal_system_get_millisecond();
@@ -861,6 +925,7 @@ static void __main_task(void *arg)
         if (set_ver != sg_set_ver) {
             sg_set = set;
             sg_set_ver = set_ver;
+            clock_set_zone(sg_set.tz_min, sg_set.dst);
             thermo_dirty = true;
             thermo_dirty |= __thermostat_update();
             alarm_dirty = __alarm_update();
@@ -953,7 +1018,7 @@ static void __main_task(void *arg)
             } else {
                 char msg[NET_MSG_MAX];
 
-                sg_view_base = VIEW_1H;  // trend -> ad -> 1 h
+                sg_view_base = VIEW_CLOCK;  // trend -> ad -> clock
                 net_message_random(msg, sizeof(msg));
                 ui_play_ad(msg);
                 PR_NOTICE("ad: %s", msg);
@@ -963,7 +1028,14 @@ static void __main_task(void *arg)
             __settings_step(was_on && gear);
         }
 
-        /* ---- chart view: steps on every 5 s of the countdown; redrawn after a message ---- */
+        /* ---- clock (small one at the top, and the clock view) ---- */
+        if (SCREEN_ON == sg_screen) {
+            CLOCK_TM_T tm;
+            bool ok = clock_local(&tm);
+            ui_set_clock(ok, &tm);
+        }
+
+        /* ---- chart view: steps on through the countdown; redrawn after a message ---- */
         msg_now = ui_intro_running() || ui_ad_running();
         if (SCREEN_ON == sg_screen && !msg_now) {
             uint32_t step = (uint32_t)(now - last_activity) / VIEW_STEP_MS;
@@ -1088,6 +1160,7 @@ void user_main(void)
     board_register_hardware();
 
     ui_init();
+    clock_init();  // RTC (on the touch I2C bus, needs the LVGL lock -> after ui_init)
     ui_blank(true);  // stays dark until the first reading, then plays the wake-up sequence
     tal_system_sleep(100);
     ui_set_brightness(SCREEN_BRIGHTNESS);  // once, while nothing animates (see __screen_off)

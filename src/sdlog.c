@@ -3,7 +3,7 @@
  * @brief Readings log on the microSD card (FAT): /sdcard/thermosign/YYYY-MM-DD.csv.
  *
  * A writer thread owns the card. Each record is appended with open/write/close, so a power
- * cut loses at most the line being written. Dates are local time (TZ_OFFSET_MIN); until the
+ * cut loses at most the line being written. Dates are local time (settings time zone); until the
  * clock is known (from the server) records go to nodate.csv with the uptime.
  */
 #include <stdio.h>
@@ -13,6 +13,7 @@
 #include "tkl_fs.h"
 
 #include "app_config.h"
+#include "clock.h"
 #include "sdlog.h"
 
 #define SD_MOUNT        "/sdcard"
@@ -28,22 +29,6 @@ static SDLOG_REC_T sg_q[QUEUE_LEN];
 static uint32_t sg_q_head = 0, sg_q_cnt = 0;
 static volatile bool sg_mounted = false;
 static volatile bool sg_ok = false;
-
-/* days since 1970-01-01 -> y/m/d (Howard Hinnant's civil_from_days) */
-static void __civil(int32_t z, int *y, int *m, int *d)
-{
-    int32_t era, doe, yoe, doy, mp;
-
-    z += 719468;
-    era = (z >= 0 ? z : z - 146096) / 146097;
-    doe = z - era * 146097;
-    yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    mp = (5 * doy + 2) / 153;
-    *d = doy - (153 * mp + 2) / 5 + 1;
-    *m = mp < 10 ? mp + 3 : mp - 9;
-    *y = yoe + era * 400 + (*m <= 2);
-}
 
 static void __fmt_x10(char *buf, size_t len, bool valid, int32_t v)
 {
@@ -62,12 +47,14 @@ static bool __write(const SDLOG_REC_T *r)
     int y, mo, d, len;
 
     if (r->epoch) {
-        int64_t local = (int64_t)r->epoch + TZ_OFFSET_MIN * 60;
-        int32_t secs = (int32_t)(local % 86400);
-        __civil((int32_t)(local / 86400), &y, &mo, &d);
+        CLOCK_TM_T tm;
+
+        clock_to_local(r->epoch, &tm);
+        y = tm.year;
+        mo = tm.month;
+        d = tm.day;
         snprintf(path, sizeof(path), SD_DIR "/%04d-%02d-%02d.csv", y, mo, d);
-        snprintf(when, sizeof(when), "%04d-%02d-%02d %02d:%02d:%02d", y, mo, d, (int)(secs / 3600),
-                 (int)(secs / 60 % 60), (int)(secs % 60));
+        snprintf(when, sizeof(when), "%04d-%02d-%02d %02d:%02d:%02d", y, mo, d, tm.hour, tm.min, tm.sec);
     } else {
         snprintf(path, sizeof(path), SD_DIR "/nodate.csv");
         when[0] = '\0';

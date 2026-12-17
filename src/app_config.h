@@ -40,9 +40,10 @@
  * and chart can be tried out. A real SHT40/DHT11 takes over as soon as it answers. */
 #define DEMO_WHEN_NO_SENSOR   1
 
-/* Local time for the SD card log file names and times (minutes from UTC; Slovenia: 60 in
- * winter, 120 in summer). The clock itself comes from the server. */
-#define TZ_OFFSET_MIN        60
+/* Default local time zone (changeable in the settings): minutes from UTC, plus EU summer
+ * time. Slovenia: 60 + summer time. The clock comes from the server and is kept in the RTC. */
+#define DEFAULT_TZ_MIN       60
+#define DEFAULT_DST          true
 
 /* How often a reading is appended to the SD card log */
 #define SDLOG_INTERVAL_MS    (60 * 1000)

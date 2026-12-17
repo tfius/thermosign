@@ -55,7 +55,7 @@ DEFAULT_STATE = {
     "devices": {},
 }
 SHARED_KEYS = ("setpoint", "temp_min", "temp_max", "pin")
-IP_KEYS = ("log_ip", "msg_ip", "thermo_ip")
+IP_KEYS = ("log_ip", "msg_ip", "thermo_ip", "tz_min", "dst")  # device-owned: backup only
 
 lock = threading.Lock()
 
@@ -131,7 +131,7 @@ def clean_settings(new, old=None):
     out["pin"] = pin
     for k in IP_KEYS:
         if k in new:
-            out[k] = str(new[k])[:15]
+            out[k] = new[k] if k in ("tz_min", "dst") else str(new[k])[:15]
     return out
 
 
