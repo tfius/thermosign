@@ -4,8 +4,8 @@
     python3 server/server.py [--port 8080]
 
 Device API
-  GET  /api/config?id=ID   {"now","messages","message","rev","settings","location","weather","sky"}
-                           messages = the message list (max 10, the device picks at random)
+  GET  /api/config?id=ID&lang=en|sl|zh   {"now","messages","message","rev","settings","location","weather","sky"}
+                           messages = the message list in that language (max 10, the device picks at random)
                            message  = one random pick (for older firmware)
                            settings = this device's settings backup, or null if unknown
   POST /api/settings       {"id","settings"} -> {"rev","settings"}   (device uploads a change)
@@ -25,7 +25,7 @@ Other
   GET  /api/readings       all readings
   GET  /api/state          messages + all devices
   POST /api/device         {"id", any of setpoint/temp_min/temp_max/pin}
-  POST /api/messages       {"messages":[...], "default_message":"..."}
+  POST /api/messages       {"messages":[...], "messages_sl":[...], "messages_zh":[...], "default_message":"..."}
 
 Data: server/state.json (messages, devices), server/readings.jsonl (readings and events).
 """
@@ -66,6 +66,7 @@ DEFAULT_STATE = {
 SHARED_KEYS = ("setpoint", "temp_min", "temp_max", "pin", "show_visitors", "visitor_sound", "show_thermostat",
                "show_humidity", "language")
 LANGUAGES = {"en": "English", "sl": "Slovenščina", "zh": "中文"}
+MSG_KEYS = {"en": "messages", "sl": "messages_sl", "zh": "messages_zh"}  # message list per language
 DEFAULT_LOCATION = {"name": "Ljubljana", "lat": 46.0569, "lon": 14.5058}
 IP_KEYS = ("log_ip", "msg_ip", "thermo_ip", "tz_min", "dst", "wifi_ssid")  # device-owned: backup only
 
@@ -79,7 +80,7 @@ def load_state():
         state = json.loads(STATE_FILE.read_text())
     except (FileNotFoundError, json.JSONDecodeError):
         state = {}
-    state = {**DEFAULT_STATE, **state}
+    state = {**DEFAULT_STATE, "messages_sl": [], "messages_zh": [], **state}
     for k in ("setpoint", "setpoint_rev", "temp_min", "temp_max"):  # pre-per-device format
         state.pop(k, None)
     return state
@@ -179,11 +180,12 @@ def update_device(dev_id, new, source):
 def update_messages(changes):
     with lock:
         state = load_state()
-        if "messages" in changes:
-            msgs = changes["messages"]
-            if isinstance(msgs, str):
-                msgs = msgs.splitlines()
-            state["messages"] = [m.strip()[:150] for m in msgs if m.strip()]
+        for key in MSG_KEYS.values():
+            if key in changes:
+                msgs = changes[key]
+                if isinstance(msgs, str):
+                    msgs = msgs.splitlines()
+                state[key] = [m.strip()[:150] for m in msgs if m.strip()]
         if "default_message" in changes:
             state["default_message"] = (str(changes["default_message"]).strip()
                                         or DEFAULT_STATE["default_message"])[:150]
@@ -268,9 +270,12 @@ def device_location(dev):
     return (dev or {}).get("location") or DEFAULT_LOCATION
 
 
-def device_config(state, dev_id):
-    msgs = state["messages"]
+def device_config(state, dev_id, lang=None):
     dev = state["devices"].get(dev_id)
+    if lang not in MSG_KEYS:  # an older device: its language setting
+        lang = ((dev or {}).get("settings") or {}).get("language", "en")
+    msgs = state.get(MSG_KEYS.get(lang, "messages")) or []
+    # an empty list: the default message (the device shows its own greeting in its language)
     return {
         "now": int(time.time()),
         "messages": msgs[:MAX_DEVICE_MESSAGES] or [state["default_message"]],
@@ -532,8 +537,11 @@ select{{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(-
 
 <h2>Messages</h2>
 <form method=post action=/messages>
-  <label>One per line (max 10 reach the device). A random one scrolls by when the screen wakes up,
-    and after a full round of views when you tap. č, š, ž, ć, đ, € and other accented letters work.<textarea name=messages>{html.escape(chr(10).join(s['messages']))}</textarea></label>
+  <p class=muted>One per line (max 10 reach the device). A random one scrolls by when the screen wakes up,
+    and after a full round of views when you tap. Each device gets the list of its language; an empty
+    list shows the greeting in that language. Chinese: only the characters in tools/cjk_ads.txt.</p>
+  {"".join(f'<label>{n}<textarea name={MSG_KEYS[k]}>{html.escape(chr(10).join(s.get(MSG_KEYS[k], [])))}</textarea></label>'
+           for k, n in LANGUAGES.items())}
   <label>Default message (when the list is empty)<input name=default_message value="{v(s['default_message'])}"></label>
   <button>Save messages</button>
 </form>
@@ -575,7 +583,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/config":
             dev_id = parse_qs(url.query).get("id", [""])[0]
             touch_device(dev_id)
-            return self._json(200, device_config(load_state(), dev_id))
+            lang = parse_qs(url.query).get("lang", [""])[0]
+            return self._json(200, device_config(load_state(), dev_id, lang))
         if url.path == "/api/readings":
             return self._json(200, load_records())
         if url.path == "/api/ads":
@@ -634,7 +643,8 @@ class Handler(BaseHTTPRequestHandler):
                     elif url.path == "/device":
                         update_device(form.get("id"), form, "web")
                     else:
-                        form.setdefault("messages", "")
+                        for key in MSG_KEYS.values():
+                            form.setdefault(key, "")
                         update_messages(form)
                     notice = "Saved." if url.path != "/location" else raise_notice
                 except (ValueError, OSError) as e:

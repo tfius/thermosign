@@ -1046,6 +1046,7 @@ static void __menu_select(int item)
         s.lang = (uint8_t)((s.lang + 1) % LANG_COUNT);
         __settings_save(&s);
         __apply_lang();
+        net_config_refresh();  // messages in the new language
         __menu_show();
         return;
     }
@@ -1325,7 +1326,10 @@ static void __main_task(void *arg)
             sg_set_ver = set_ver;
             clock_set_zone(sg_set.tz_min, sg_set.dst);
             ui_set_row_visible(sg_set.show_humidity, sg_set.show_thermostat);
-            __apply_lang();  // changed on the server
+            if ((LANG_E)sg_set.lang != i18n_get()) {
+                __apply_lang();  // changed on the server
+                net_config_refresh();
+            }
             thermo_dirty = true;
             thermo_dirty |= __thermostat_update();
             alarm_dirty = __alarm_update();

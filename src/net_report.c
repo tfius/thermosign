@@ -8,7 +8,7 @@
  *
  *   log server:     POST /api/readings  {"id","reason","sensor","temp","humidity","motion",
  *                                        "setpoint","heating","alarm","measured_at","uptime_s"}
- *   message server: GET  /api/config?id=ID  -> {"messages":[...], ...}  (device picks at random)
+ *   message server: GET  /api/config?id=ID&lang=en|sl|zh  -> {"messages":[...], ...}  (device picks at random)
  *   thermostat:     GET  /api/config?id=ID  -> {"now","rev","settings":{...}|null,
  *                                               "location","weather":{"temp","text","wind"}|null}
  *                   POST /api/settings {"id","settings":{...}} -> {"rev","settings"}
@@ -581,7 +581,7 @@ static void __fetch_config(void)
 
     settings_get(&st, NULL);
     same = (0 == strcmp(st.msg_ip, st.thermo_ip));
-    snprintf(path, sizeof(path), "/api/config?id=%s", sg_id);
+    snprintf(path, sizeof(path), "/api/config?id=%s&lang=%s", sg_id, i18n_code((LANG_E)st.lang));  // messages in our language
 
     status = __http(st.thermo_ip, "GET", path, NULL, &body);
     if (200 == status && body) {
