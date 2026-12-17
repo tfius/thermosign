@@ -56,6 +56,7 @@
 #include "stats.h"
 #include "thermo_log.h"
 #include "ui.h"
+#include "i18n.h"
 
 /***********************************************************
 *************************micro define***********************
@@ -201,7 +202,7 @@ static bool __data_valid(void)
 static void __fmt_temp(char *buf, size_t len, bool valid, int32_t v)
 {
     if (!valid) {
-        snprintf(buf, len, "OFF");
+        snprintf(buf, len, "%s", T(S_OFF));
         return;
     }
     snprintf(buf, len, "%s%d.%d°", (v < 0) ? "-" : "", (int)(abs(v) / 10), (int)(abs(v) % 10));
@@ -254,7 +255,7 @@ static bool __hist_tick(TEMP_HIST_T *hist, SYS_TIME_T now, int16_t *closed)
 
 static void __refresh_values(void)
 {
-    ui_set_values(__data_valid(), sg_data.temp_x10, sg_data.humi_x10, "no sensor");
+    ui_set_values(__data_valid(), sg_data.temp_x10, sg_data.humi_x10, T(S_NO_SENSOR));
 }
 
 /* Completed buckets (oldest first, gaps padded on the left) + the running one: max+1 points. */
@@ -382,26 +383,26 @@ static const char *__comfort(uint32_t *color)
 
     if (OPRT_OK != sg_data_rt) {
         *color = 0x9AA3AD;
-        return "no sensor";
+        return T(S_NO_SENSOR);
     }
     if (t < 180) {
         *color = 0x7FB8FF;
-        return "Cool";
+        return T(S_COOL);
     }
     if (t > 250) {
         *color = 0xFF7A50;
-        return "Warm";
+        return T(S_WARM);
     }
     if (h < 300) {
         *color = 0xFFD25A;
-        return "A bit dry";
+        return T(S_BIT_DRY);
     }
     if (h > 650) {
         *color = 0x7FB8FF;
-        return "Humid";
+        return T(S_HUMID);
     }
     *color = 0x3DDC84;
-    return "Comfortable";
+    return T(S_COMFORTABLE);
 }
 
 static void __fmt_t(char *buf, size_t len, int32_t v)
@@ -420,40 +421,40 @@ static void __show_info_view(bool animate)
         const char *c = __comfort(&color);
         if (st.minmax_valid) {
             __fmt_t(t, sizeof(t), st.tmin_x10);
-            snprintf(l2, sizeof(l2), "low %s° at %02u:%02u", t, st.tmin_h, st.tmin_m);
+            snprintf(l2, sizeof(l2), T(S_LOW_AT), t, st.tmin_h, st.tmin_m);
             __fmt_t(t, sizeof(t), st.tmax_x10);
-            snprintf(l3, sizeof(l3), "high %s° at %02u:%02u", t, st.tmax_h, st.tmax_m);
+            snprintf(l3, sizeof(l3), T(S_HIGH_AT), t, st.tmax_h, st.tmax_m);
         } else {
-            snprintf(l2, sizeof(l2), "no readings yet today");
+            snprintf(l2, sizeof(l2), "%s", T(S_NO_READINGS_TODAY));
             l3[0] = '\0';
         }
         if (st.heat_s >= 60) {
-            snprintf(cap, sizeof(cap), "today   heating %u h %02u min", (unsigned)(st.heat_s / 3600),
+            snprintf(cap, sizeof(cap), T(S_TODAY_HEATING), (unsigned)(st.heat_s / 3600),
                      (unsigned)(st.heat_s / 60 % 60));
         } else {
-            snprintf(cap, sizeof(cap), "today   no heating");
+            snprintf(cap, sizeof(cap), "%s", T(S_TODAY_NO_HEATING));
         }
         ui_show_info(0x3DDC84 == color ? ICON_FACE_GOOD : ICON_FACE_OK, color, NULL, c, color, l2, l3, cap, animate);
     } else if (VIEW_VISITORS == sg_view) {
         snprintf(big, sizeof(big), "%u", (unsigned)st.day);
-        snprintf(l2, sizeof(l2), "week %u   |   month %u", (unsigned)st.week, (unsigned)st.month);
-        snprintf(cap, sizeof(cap), "visitors   yesterday %u", (unsigned)st.yesterday);
-        ui_show_info(ICON_PERSON, 0x9AA3AD, big, 1 == st.day ? "visitor today" : "visitors today", 0x9AA3AD, l2, NULL,
+        snprintf(l2, sizeof(l2), T(S_WEEK_MONTH), (unsigned)st.week, (unsigned)st.month);
+        snprintf(cap, sizeof(cap), T(S_VISITORS_YESTERDAY), (unsigned)st.yesterday);
+        ui_show_info(ICON_PERSON, 0x9AA3AD, big, T(1 == st.day ? S_VISITOR_TODAY : S_VISITORS_TODAY), 0x9AA3AD, l2, NULL,
                      cap, animate);
     } else {  // weather
         NET_CONFIG_T c;
         net_config_get(&c);
         __fmt_t(t, sizeof(t), c.wx_temp_x10);
         snprintf(big, sizeof(big), "%s °C", t);
-        snprintf(l2, sizeof(l2), "wind %d km/h %s", c.wx_wind_kmh, c.wx_dir);
+        snprintf(l2, sizeof(l2), T(S_WIND), c.wx_wind_kmh, c.wx_dir);
         if (OPRT_OK == sg_data_rt) {
             __fmt_t(t2, sizeof(t2), sg_data.temp_x10);
-            snprintf(l3, sizeof(l3), "inside %s °C", t2);
+            snprintf(l3, sizeof(l3), T(S_INSIDE), t2);
         } else {
             l3[0] = '\0';
         }
-        snprintf(l1, sizeof(l1), "%s", c.wx_text);
-        snprintf(cap, sizeof(cap), "outside   %s", c.location);
+        snprintf(l1, sizeof(l1), "%s", i18n_wmo(c.wx_code));
+        snprintf(cap, sizeof(cap), T(S_OUTSIDE), c.location);
         ui_show_info(icon_for_wmo(c.wx_code, c.wx_is_day), 0, big, l1, 0xFFFFFF, l2, l3, cap, animate);
     }
 }
@@ -482,11 +483,11 @@ static void __refresh_chart(bool animate)
         net_config_get(&c);
         astro_moon(clock_now(), &m);
         if (m.days_to_full <= 0 || m.days_to_full >= 29) {
-            snprintf(l3, sizeof(l3), "full moon tonight");
+            snprintf(l3, sizeof(l3), "%s", T(S_FULL_MOON_TONIGHT));
         } else {
-            snprintf(l3, sizeof(l3), "full moon in %d day%s", m.days_to_full, 1 == m.days_to_full ? "" : "s");
+            i18n_full_moon_in(l3, sizeof(l3), m.days_to_full);
         }
-        snprintf(cap, sizeof(cap), "moon   %s", c.location);
+        snprintf(cap, sizeof(cap), T(S_MOON), c.location);
         ui_show_moon(m.phase, m.name, m.illum, l3, cap, animate);
         return;
     }
@@ -502,7 +503,7 @@ static void __refresh_chart(bool animate)
         net_config_get(&c);
         clock_local(&tm);
         if (!astro_sun(epoch, clock_zone_s(epoch), c.lat, c.lon, &rise, &set)) {
-            ui_show_sun(false, 0, "", "", "no sunrise today", "sun", animate);
+            ui_show_sun(false, 0, "", "", T(S_NO_SUNRISE), T(S_SUN), animate);
             return;
         }
         now = tm.hour * 60 + tm.min;
@@ -511,8 +512,8 @@ static void __refresh_chart(bool animate)
         len = set - rise;
         snprintf(rs, sizeof(rs), "%02d:%02d", rise / 60, rise % 60);
         snprintf(ss, sizeof(ss), "%02d:%02d", set / 60, set % 60);
-        snprintf(mid, sizeof(mid), "%s in %d h %02d min", up ? "sunset" : "sunrise", (int)(left / 60), (int)(left % 60));
-        snprintf(cap, sizeof(cap), "sun   %d h %02d min daylight", (int)(len / 60), (int)(len % 60));
+        snprintf(mid, sizeof(mid), T(up ? S_SUNSET_IN : S_SUNRISE_IN), (int)(left / 60), (int)(left % 60));
+        snprintf(cap, sizeof(cap), T(S_SUN_DAYLIGHT), (int)(len / 60), (int)(len % 60));
         ui_show_sun(up, len > 0 ? (now - rise) * 1000 / len : 0, rs, ss, mid, cap, animate);
         return;
     }
@@ -528,12 +529,12 @@ static void __refresh_chart(bool animate)
     c.vals = pts;
 
     if (VIEW_24H == sg_view) {
-        c.name = "24 h";
+        c.name = T(S_24H);
         c.n = __hist_points(&sg_hist_long, pts);
         c.ghost = sg_yesterday;
     } else {
         /* 1 h + 30 min forecast continuing from the latest point */
-        c.name = "1 h";
+        c.name = T(S_1H);
         n = __hist_points(&sg_hist_short, pts);
         c.n = n + FORECAST_PTS;
         for (i = 0; i < c.n; i++) {
@@ -582,19 +583,19 @@ static void __refresh_net(void)
     }
     switch (st) {
     case NET_ST_CONNECTING:
-        snprintf(buf, sizeof(buf), "WiFi connecting...");
+        snprintf(buf, sizeof(buf), "%s", T(S_WIFI_CONNECTING));
         break;
     case NET_ST_CONNECTED:
-        snprintf(buf, sizeof(buf), "WiFi %s", ip ? ip : "");
+        snprintf(buf, sizeof(buf), T(S_WIFI_IP), ip ? ip : "");
         break;
     case NET_ST_SENDING:
-        snprintf(buf, sizeof(buf), "sending...");
+        snprintf(buf, sizeof(buf), "%s", T(S_SENDING));
         break;
     case NET_ST_SENT_OK:
-        snprintf(buf, sizeof(buf), "sent OK");
+        snprintf(buf, sizeof(buf), "%s", T(S_SENT_OK));
         break;
     default:
-        snprintf(buf, sizeof(buf), "send failed");
+        snprintf(buf, sizeof(buf), "%s", T(S_SEND_FAILED));
         break;
     }
     ui_set_net_status(buf);
@@ -609,6 +610,29 @@ static void __refresh_alarm(void)
 {
     int16_t limit = (UI_ALARM_HIGH == sg_alarm) ? sg_set.max_x10 : sg_set.min_x10;
     ui_set_alarm(sg_alarm, sg_data.temp_x10, limit, sg_alarm_muted);
+}
+
+static void __refresh_all(void);
+
+/* A random message from the server; the built-in default in the UI language. */
+static void __pick_message(char *msg, size_t len)
+{
+    net_message_random(msg, len);
+    if (0 == strcmp(msg, DEFAULT_MESSAGE)) {
+        snprintf(msg, len, "%s", T(S_DEFAULT_MESSAGE));
+    }
+}
+
+/* Switch the UI to the language in the settings (no-op when it is already). */
+static void __apply_lang(void)
+{
+    if ((LANG_E)sg_set.lang == i18n_get()) {
+        return;
+    }
+    i18n_set((LANG_E)sg_set.lang);
+    PR_NOTICE("language: %s", i18n_code(i18n_get()));
+    ui_lang_changed();
+    __refresh_all();
 }
 
 static void __refresh_all(void)
@@ -805,7 +829,7 @@ static void __screen_wake(void)
         __shift_next();  // a new position on every wake-up
         __refresh_all();
         ui_blank(false);
-        net_message_random(msg, sizeof(msg));
+        __pick_message(msg, sizeof(msg));
         if (clock_local(&tm)) {
             snprintf(clk, sizeof(clk), "%02d:%02d", tm.hour, tm.min);
         }
@@ -889,18 +913,19 @@ static void __menu_show(void)
     ui_fmt_tz(tz, sizeof(tz), sg_set.tz_min);
     vals[UI_MENU_TIME] = tm_s;
     vals[UI_MENU_TZ] = tz;
-    vals[UI_MENU_DST] = sg_set.dst ? "EU auto" : "off";
+    vals[UI_MENU_DST] = T(sg_set.dst ? S_EU_AUTO : S_OFF);
     {
         static char loc[40];
         NET_CONFIG_T c;
         net_config_get(&c);
-        snprintf(loc, sizeof(loc), "%s", c.location[0] ? c.location : "set on server");
+        snprintf(loc, sizeof(loc), "%s", c.location[0] ? c.location : T(S_SET_ON_SERVER));
         vals[UI_MENU_LOCATION] = loc;
     }
-    vals[UI_MENU_VISITORS] = sg_set.show_visitors ? "shown" : "hidden";
-    vals[UI_MENU_VISIT_SOUND] = sg_set.visitor_sound ? "on" : "off";
-    vals[UI_MENU_SHOW_HEAT] = sg_set.show_thermostat ? "shown" : "hidden";
-    vals[UI_MENU_SHOW_HUMI] = sg_set.show_humidity ? "shown" : "hidden";
+    vals[UI_MENU_VISITORS] = T(sg_set.show_visitors ? S_SHOWN : S_HIDDEN);
+    vals[UI_MENU_VISIT_SOUND] = T(sg_set.visitor_sound ? S_ON : S_OFF);
+    vals[UI_MENU_SHOW_HEAT] = T(sg_set.show_thermostat ? S_SHOWN : S_HIDDEN);
+    vals[UI_MENU_SHOW_HUMI] = T(sg_set.show_humidity ? S_SHOWN : S_HIDDEN);
+    vals[UI_MENU_LANG] = i18n_lang_name(i18n_get());
     {
         static char ws[36];
         net_wifi_ssid(ws, sizeof(ws));
@@ -941,37 +966,37 @@ static void __settings_save(const TS_SETTINGS_T *s)
 
 static void __menu_select(int item)
 {
-    static const char *const ip_titles[] = {"Log server IP", "Message server IP", "Thermostat server IP"};
+    static const STR_E ip_titles[] = {S_LOG_SERVER_IP, S_MSG_SERVER_IP, S_THERMO_SERVER_IP};
 
     switch (item) {
     case UI_MENU_THERMOSTAT:
-        ui_editor_show("Thermostat", UI_FMT_TEMP, sg_set.setpoint_x10, SETPOINT_MIN_X10, SETPOINT_MAX_X10, SETPOINT_STEP_X10, false,
+        ui_editor_show(T(S_M_THERMOSTAT), UI_FMT_TEMP, sg_set.setpoint_x10, SETPOINT_MIN_X10, SETPOINT_MAX_X10, SETPOINT_STEP_X10, false,
                        false);
         break;
     case UI_MENU_MIN:
-        ui_editor_show("Alarm below", UI_FMT_TEMP, sg_set.min_set ? sg_set.min_x10 : ALARM_DEFAULT_MIN_X10, ALARM_RANGE_MIN_X10,
+        ui_editor_show(T(S_M_ALARM_BELOW), UI_FMT_TEMP, sg_set.min_set ? sg_set.min_x10 : ALARM_DEFAULT_MIN_X10, ALARM_RANGE_MIN_X10,
                        ALARM_RANGE_MAX_X10, SETPOINT_STEP_X10, true, !sg_set.min_set);
         break;
     case UI_MENU_MAX:
-        ui_editor_show("Alarm above", UI_FMT_TEMP, sg_set.max_set ? sg_set.max_x10 : ALARM_DEFAULT_MAX_X10, ALARM_RANGE_MIN_X10,
+        ui_editor_show(T(S_M_ALARM_ABOVE), UI_FMT_TEMP, sg_set.max_set ? sg_set.max_x10 : ALARM_DEFAULT_MAX_X10, ALARM_RANGE_MIN_X10,
                        ALARM_RANGE_MAX_X10, SETPOINT_STEP_X10, true, !sg_set.max_set);
         break;
     case UI_MENU_LOG_IP:
     case UI_MENU_MSG_IP:
     case UI_MENU_THERMO_IP:
-        ui_entry_show(UI_ENTRY_IP, ip_titles[item - UI_MENU_LOG_IP], __ip_field(&sg_set, item));
+        ui_entry_show(UI_ENTRY_IP, T(ip_titles[item - UI_MENU_LOG_IP]), __ip_field(&sg_set, item));
         sg_edit_item = item;
         sg_mode = MODE_EDIT_IP;
         return;
     case UI_MENU_TIME: {
         CLOCK_TM_T tm;
         bool ok = clock_local(&tm);
-        ui_editor_show("Hour", UI_FMT_INT2, ok ? tm.hour : 12, 0, 23, 1, false, false);
+        ui_editor_show(T(S_HOUR), UI_FMT_INT2, ok ? tm.hour : 12, 0, 23, 1, false, false);
         sg_mode = MODE_EDIT_HOUR;
         return;
     }
     case UI_MENU_TZ:
-        ui_editor_show("Time zone", UI_FMT_TZ, sg_set.tz_min, -720, 840, 30, false, false);
+        ui_editor_show(T(S_M_TIME_ZONE), UI_FMT_TZ, sg_set.tz_min, -720, 840, 30, false, false);
         break;
     case UI_MENU_DST: {
         TS_SETTINGS_T s = sg_set;
@@ -1016,11 +1041,19 @@ static void __menu_select(int item)
         __menu_show();
         return;
     }
+    case UI_MENU_LANG: {  // English -> Slovenščina -> 中文 -> ...
+        TS_SETTINGS_T s = sg_set;
+        s.lang = (uint8_t)((s.lang + 1) % LANG_COUNT);
+        __settings_save(&s);
+        __apply_lang();
+        __menu_show();
+        return;
+    }
     case UI_MENU_LOCATION:  // set on the server (a city name needs a keyboard)
         __menu_show();
         return;
     case UI_MENU_PIN:
-        ui_entry_show(UI_ENTRY_PIN, "New PIN", "");
+        ui_entry_show(UI_ENTRY_PIN, T(S_NEW_PIN), "");
         sg_mode = MODE_PIN_NEW1;
         return;
     default:
@@ -1044,7 +1077,7 @@ static void __settings_step(bool gear)
     if (MODE_NORMAL == sg_mode) {
         if (gear) {
             ui_skip_intro();
-            ui_entry_show(UI_ENTRY_PIN, "Enter PIN", "");
+            ui_entry_show(UI_ENTRY_PIN, T(S_ENTER_PIN), "");
             sg_mode = MODE_PIN;
         }
         return;
@@ -1062,7 +1095,7 @@ static void __settings_step(bool gear)
                 __menu_show();
             } else {
                 PR_NOTICE("wrong PIN");
-                ui_entry_title("Wrong PIN, try again");
+                ui_entry_title(T(S_WRONG_PIN));
             }
         } else if (UI_RESULT_CANCEL == r) {
             __settings_close();
@@ -1095,7 +1128,7 @@ static void __settings_step(bool gear)
                 s.max_x10 = off ? s.max_x10 : v;
             }
             if (s.min_set && s.max_set && s.min_x10 >= s.max_x10) {
-                ui_editor_title("Below must be < above");
+                ui_editor_title(T(S_BELOW_LT_ABOVE));
                 break;
             }
             __settings_save(&s);
@@ -1109,7 +1142,7 @@ static void __settings_step(bool gear)
             __menu_show();
         } else if (UI_RESULT_OK == r) {
             if (!settings_ip_valid(buf)) {
-                ui_entry_title("Invalid IP, e.g. 172.20.10.4");
+                ui_entry_title(T(S_INVALID_IP));
                 break;
             }
             s = sg_set;
@@ -1128,7 +1161,7 @@ static void __settings_step(bool gear)
         } else if (UI_RESULT_OK == r) {
             CLOCK_TM_T tm;
             sg_new_hour = v;
-            ui_editor_show("Minute", UI_FMT_INT2, clock_local(&tm) ? tm.min : 0, 0, 59, 1, false, false);
+            ui_editor_show(T(S_MINUTE), UI_FMT_INT2, clock_local(&tm) ? tm.min : 0, 0, 59, 1, false, false);
             sg_mode = MODE_EDIT_MIN;
         }
         break;
@@ -1176,7 +1209,7 @@ static void __settings_step(bool gear)
                 __menu_show();
             } else {
                 char title[64];
-                snprintf(title, sizeof(title), "Password: %s", sg_pick_ssid);
+                snprintf(title, sizeof(title), T(S_PASSWORD_FOR), sg_pick_ssid);
                 ui_text_show(title, "", true);
                 sg_mode = MODE_WIFI_PASS;
             }
@@ -1206,7 +1239,7 @@ static void __settings_step(bool gear)
             __menu_show();
         } else if (UI_RESULT_OK == r) {
             snprintf(sg_new_pin, sizeof(sg_new_pin), "%s", buf);
-            ui_entry_show(UI_ENTRY_PIN, "Repeat new PIN", "");
+            ui_entry_show(UI_ENTRY_PIN, T(S_REPEAT_PIN), "");
             sg_mode = MODE_PIN_NEW2;
         }
         break;
@@ -1223,7 +1256,7 @@ static void __settings_step(bool gear)
                 PR_NOTICE("PIN changed");
                 __menu_show();
             } else {
-                ui_entry_show(UI_ENTRY_PIN, "No match. New PIN", "");
+                ui_entry_show(UI_ENTRY_PIN, T(S_PIN_MISMATCH), "");
                 sg_mode = MODE_PIN_NEW1;
             }
         }
@@ -1276,6 +1309,8 @@ static void __main_task(void *arg)
     __yesterday_update();
 
     settings_get(&sg_set, &sg_set_ver);
+    i18n_set((LANG_E)sg_set.lang);
+    ui_lang_changed();
     clock_set_zone(sg_set.tz_min, sg_set.dst);
     ui_set_row_visible(sg_set.show_humidity, sg_set.show_thermostat);
 
@@ -1290,6 +1325,7 @@ static void __main_task(void *arg)
             sg_set_ver = set_ver;
             clock_set_zone(sg_set.tz_min, sg_set.dst);
             ui_set_row_visible(sg_set.show_humidity, sg_set.show_thermostat);
+            __apply_lang();  // changed on the server
             thermo_dirty = true;
             thermo_dirty |= __thermostat_update();
             alarm_dirty = __alarm_update();
@@ -1391,7 +1427,7 @@ static void __main_task(void *arg)
                     char clk[8] = "";
                     CLOCK_TM_T tm;
 
-                    net_message_random(msg, sizeof(msg));
+                    __pick_message(msg, sizeof(msg));
                     if (clock_local(&tm)) {
                         snprintf(clk, sizeof(clk), "%02d:%02d", tm.hour, tm.min);
                     }

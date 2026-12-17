@@ -64,7 +64,8 @@ DEFAULT_STATE = {
     "devices": {},
 }
 SHARED_KEYS = ("setpoint", "temp_min", "temp_max", "pin", "show_visitors", "visitor_sound", "show_thermostat",
-               "show_humidity")
+               "show_humidity", "language")
+LANGUAGES = {"en": "English", "sl": "Slovenščina", "zh": "中文"}
 DEFAULT_LOCATION = {"name": "Ljubljana", "lat": 46.0569, "lon": 14.5058}
 IP_KEYS = ("log_ip", "msg_ip", "thermo_ip", "tz_min", "dst", "wifi_ssid")  # device-owned: backup only
 
@@ -139,6 +140,8 @@ def clean_settings(new, old=None):
     for key in ("show_visitors", "visitor_sound", "show_thermostat", "show_humidity"):
         sv = out.get(key, True)
         out[key] = sv if isinstance(sv, bool) else str(sv).lower() in ("1", "true", "on", "yes")
+    if out.get("language") not in LANGUAGES:
+        out["language"] = "en"
     pin = str(out.get("pin") or "0000").strip()
     if not (len(pin) == 4 and pin.isdigit()):
         raise ValueError("PIN must be 4 digits")
@@ -439,6 +442,9 @@ def device_html(dev_id, dev, records):
       <label>Humidity<select name=show_humidity>
         <option value=true {'selected' if st.get('show_humidity', True) else ''}>shown</option>
         <option value=false {'' if st.get('show_humidity', True) else 'selected'}>hidden</option></select></label>
+      <label>Language<select name=language>
+        {"".join(f"<option value={k} {'selected' if st.get('language', 'en') == k else ''}>{n}</option>"
+                 for k, n in LANGUAGES.items())}</select></label>
       <label>Sound on a new visitor<select name=visitor_sound>
         <option value=true {'selected' if st.get('visitor_sound', True) else ''}>on</option>
         <option value=false {'' if st.get('visitor_sound', True) else 'selected'}>off</option></select></label>

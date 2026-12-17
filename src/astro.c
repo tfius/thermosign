@@ -6,6 +6,7 @@
 #include <math.h>
 
 #include "astro.h"
+#include "i18n.h"
 
 #define DEG (3.14159265f / 180.0f)
 #define SYNODIC_DAYS 29.530588853f
@@ -13,8 +14,6 @@
 
 void astro_moon(uint32_t epoch, ASTRO_MOON_T *m)
 {
-    static const char *const names[] = {"New moon",  "Waxing crescent", "First quarter", "Waxing gibbous",
-                                        "Full moon", "Waning gibbous",  "Last quarter",  "Waning crescent"};
     float days = (float)((double)(epoch - REF_NEW_MOON) / 86400.0);
     float p = fmodf(days / SYNODIC_DAYS, 1.0f);
 
@@ -23,7 +22,7 @@ void astro_moon(uint32_t epoch, ASTRO_MOON_T *m)
     }
     m->phase = (int16_t)(p * 1000.0f);
     m->illum = (int16_t)((1.0f - cosf(2.0f * 3.14159265f * p)) * 50.0f + 0.5f);
-    m->name = names[(int)(p * 8.0f + 0.5f) % 8];
+    m->name = i18n_moon(p);  // in the UI language
     m->days_to_full = (int16_t)(((p <= 0.5f) ? (0.5f - p) : (1.5f - p)) * SYNODIC_DAYS + 0.5f);
 }
 

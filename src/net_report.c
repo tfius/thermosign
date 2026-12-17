@@ -33,6 +33,7 @@
 #include "net_report.h"
 #include "clock.h"
 #include "settings.h"
+#include "i18n.h"
 #include "stats.h"
 #include "thermo_log.h"
 
@@ -242,6 +243,10 @@ static bool __parse_settings(cJSON *obj, TS_SETTINGS_T *s)
     s->visitor_sound = !cJSON_IsFalse(it);  // missing = on
     s->show_thermostat = !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(obj, "show_thermostat"));
     s->show_humidity = !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(obj, "show_humidity"));
+    it = cJSON_GetObjectItemCaseSensitive(obj, "language");
+    if (cJSON_IsString(it) && LANG_COUNT != i18n_from_code(it->valuestring)) {
+        s->lang = (uint8_t)i18n_from_code(it->valuestring);
+    }  // missing / unknown: keep ours
     it = cJSON_GetObjectItemCaseSensitive(obj, "pin");
     if (cJSON_IsString(it) && it->valuestring && 4 == strlen(it->valuestring)) {
         snprintf(s->pin, sizeof(s->pin), "%s", it->valuestring);
@@ -616,11 +621,11 @@ static void __push_settings(void)
     __fmt_x10(mx, sizeof(mx), st.max_set, st.max_x10);
     snprintf(json, sizeof(json),
              "{\"id\":\"%s\",\"settings\":{\"setpoint\":%s,\"temp_min\":%s,\"temp_max\":%s,\"pin\":\"%s\","
-             "\"log_ip\":\"%s\",\"msg_ip\":\"%s\",\"thermo_ip\":\"%s\",\"tz_min\":%d,\"dst\":%s,\"show_visitors\":%s,\"visitor_sound\":%s,\"show_thermostat\":%s,\"show_humidity\":%s,"
+             "\"log_ip\":\"%s\",\"msg_ip\":\"%s\",\"thermo_ip\":\"%s\",\"tz_min\":%d,\"dst\":%s,\"show_visitors\":%s,\"visitor_sound\":%s,\"show_thermostat\":%s,\"show_humidity\":%s,\"language\":\"%s\","
              "\"wifi_ssid\":\"%s\"}}",
              sg_id, sp, mn, mx, st.pin, st.log_ip, st.msg_ip, st.thermo_ip, st.tz_min, st.dst ? "true" : "false",
              st.show_visitors ? "true" : "false", st.visitor_sound ? "true" : "false",
-             st.show_thermostat ? "true" : "false", st.show_humidity ? "true" : "false", sg_cur_ssid);
+             st.show_thermostat ? "true" : "false", st.show_humidity ? "true" : "false", i18n_code((LANG_E)st.lang), sg_cur_ssid);
 
     status = __http(st.thermo_ip, "POST", "/api/settings", json, &body);
     if (200 != status || NULL == body) {

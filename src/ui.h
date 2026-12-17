@@ -35,6 +35,7 @@ typedef enum {
     UI_MENU_SHOW_HUMI,
     UI_MENU_LOCATION,  // read-only: set on the server
     UI_MENU_WIFI,
+    UI_MENU_LANG,
     UI_MENU_PIN,
     UI_MENU_CLOSE,
     UI_MENU_COUNT
@@ -149,7 +150,9 @@ void ui_close_overlays(void);
 /* Screen power */
 void ui_blank(bool blank);  // hide/show all content (black = AMOLED pixels off)
 void ui_set_countdown(uint32_t permille);
-void ui_set_shift(int32_t dx, int32_t dy);  // burn-in protection: move everything a few pixels  // edge arc: 1000 = full, 0 = about to fade
+void ui_set_shift(int32_t dx, int32_t dy);
+/** The UI language changed (i18n_set): fixed texts are set again; the caller refreshes the rest. */
+void ui_lang_changed(void);  // burn-in protection: move everything a few pixels  // edge arc: 1000 = full, 0 = about to fade
 void ui_set_motion(uint32_t permille);  // motion eye: 0 = none (near black) .. 1000 = lots (orange)
 void ui_set_brightness(uint8_t brightness);  // only when nothing animates: shares the QSPI bus with frames
 

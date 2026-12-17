@@ -43,6 +43,7 @@ typedef struct {
     bool show_humidity;               // humidity under the temperature
     char wifi_ssid[SETTINGS_SSID_LEN];  // "" = the built-in network (secrets.h); device-owned
     char wifi_pass[SETTINGS_PASS_LEN];  // never sent anywhere
+    uint8_t lang;                     // LANG_E (i18n.h); in the struct's former padding byte
 } TS_SETTINGS_T;
 
 /** Load from flash (defaults from app_config.h). Call after tal_kv_init(). */

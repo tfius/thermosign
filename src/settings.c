@@ -11,6 +11,7 @@
 
 #include "app_config.h"
 #include "settings.h"
+#include "i18n.h"
 
 #define SETTINGS_KV_KEY "ts_set"
 #define SETTINGS_MAGIC  0x54535337  // "TSS7"
@@ -22,6 +23,9 @@ typedef struct {
     uint8_t dirty;   // local change not yet acknowledged by the server
     uint8_t resv[3];
 } SETTINGS_STORE_T;
+
+/* "lang" took the struct's last padding byte: the stored size (and older flash data) is unchanged */
+_Static_assert(sizeof(TS_SETTINGS_T) == 168, "TS_SETTINGS_T size changed: bump SETTINGS_MAGIC");
 
 static SETTINGS_STORE_T sg_st;
 static MUTEX_HANDLE sg_mutex = NULL;
@@ -49,6 +53,7 @@ static void __defaults(TS_SETTINGS_T *s)
     s->visitor_sound = true;
     s->show_thermostat = true;
     s->show_humidity = true;
+    s->lang = DEFAULT_LANG;
 }
 
 bool settings_ip_valid(const char *ip)
@@ -100,6 +105,9 @@ OPERATE_RET settings_init(void)
     }
     if (buf) {
         tal_kv_free(buf);
+    }
+    if (sg_st.s.lang >= LANG_COUNT) {
+        sg_st.s.lang = DEFAULT_LANG;
     }
     /* never run with an address that can't work */
     if (!settings_ip_valid(sg_st.s.log_ip)) {
@@ -182,6 +190,7 @@ void settings_sync_remote(bool has_record, uint32_t rev, const TS_SETTINGS_T *re
         sg_st.s.visitor_sound = remote->visitor_sound;
         sg_st.s.show_thermostat = remote->show_thermostat;
         sg_st.s.show_humidity = remote->show_humidity;
+        sg_st.s.lang = remote->lang;
         if (4 == strlen(remote->pin)) {
             snprintf(sg_st.s.pin, sizeof(sg_st.s.pin), "%s", remote->pin);
         }

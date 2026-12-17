@@ -21,6 +21,9 @@
 /* How often the device asks the server for config (random message, thermostat, alarm limits). */
 #define CONFIG_POLL_MS     (30 * 1000)
 
+/* UI language at first start: LANG_EN, LANG_SL or LANG_ZH (i18n.h); changed in the settings. */
+#define DEFAULT_LANG LANG_EN
+
 /* Shown on wake-up until the server sends messages (č, š, ž, ć, đ, € are in the message font). */
 #define DEFAULT_MESSAGE    "Welcome To Mu"
 

@@ -1,0 +1,13 @@
+Chinese characters for the scrolling messages (font_zh64). tools/make_font.py puts every
+Chinese character of this file and of src/i18n.c into the 64 px font; a message with a
+character that is not here shows a gap. Add text and regenerate (see README).
+
+欢迎光临
+今日特价：维生素九折
+新鲜咖啡，中午前买一送一
+欢乐时光：所有果汁只要三欧元
+周末大促销：冬季外套七折
+新品上市：蛋白棒一点九九欧元
+请到柜台咨询智能显示屏
+谢谢惠顾，祝您愉快
+早上好 下午好 晚上好 新年快乐 圣诞快乐

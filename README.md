@@ -43,6 +43,11 @@ server (standard library only) provides logging, messages, settings sync and a d
   can be hidden on the sign (settings or dashboard) and is still counted.
 - **Weather, sun and moon:** the server fetches Open-Meteo (no key) for each device's location
   (set on the dashboard, default Ljubljana) every 10 minutes and computes the moon phase.
+- **Languages:** English, Slovenščina and 中文 (Settings → Language, or per device on the
+  dashboard). All texts are in `src/i18n.c`. The fonts chain accented letters → Chinese →
+  LVGL's Montserrat; after adding a translation or a Chinese message, regenerate the fonts:
+  `tools/make_font.py ... --cjk-from src/i18n.c tools/cjk_ads.txt` (Chinese from Noto Sans SC,
+  OFL; messages may only use the Chinese characters listed in `tools/cjk_ads.txt`).
 - **Ad statistics (proof of play):** every message played (on wake-up or by a tap) is reported with
   whether the motion sensor saw someone while it played; the dashboard shows plays, plays with
   someone in front and the last play per message.
