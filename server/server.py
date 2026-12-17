@@ -218,7 +218,7 @@ def fetch_weather(loc):
     d = http_json("https://api.open-meteo.com/v1/forecast?" + q)
     c = d["current"]
     weather = {"temp": round(c["temperature_2m"], 1), "text": WMO.get(c["weather_code"], "Weather"),
-               "wind": round(c["wind_speed_10m"]), "is_day": bool(c.get("is_day", 1)),
+               "wind": round(c["wind_speed_10m"]), "is_day": bool(c.get("is_day", 1)), "code": c["weather_code"],
                "dir": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][round(c.get("wind_direction_10m", 0) / 45) % 8]}
     rise, sset = d["daily"]["sunrise"][0], d["daily"]["sunset"][0]  # local "YYYY-MM-DDTHH:MM"
     rs, ss = datetime.fromisoformat(rise), datetime.fromisoformat(sset)
@@ -277,7 +277,7 @@ def device_config(state, dev_id):
 def sky_config(dev):
     loc = device_location(dev)
     cached = weather_cache.get((loc["lat"], loc["lon"]))
-    out = {"location": loc["name"], "weather": None, "sky": {"moon": moon()}}
+    out = {"location": loc["name"], "lat": loc["lat"], "lon": loc["lon"], "weather": None, "sky": {"moon": moon()}}
     if cached and time.time() - cached["at"] < 3 * 3600:
         out["weather"] = cached["weather"]
         out["sky"].update(cached["sun"])

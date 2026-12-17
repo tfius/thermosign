@@ -45,6 +45,12 @@
 #define DEFAULT_TZ_MIN       60
 #define DEFAULT_DST          true
 
+/* Location until the server sends the one set on its dashboard (sunrise/sunset are computed
+ * on the device from it) */
+#define DEFAULT_LOCATION     "Ljubljana"
+#define DEFAULT_LAT          46.0511f
+#define DEFAULT_LON          14.5051f
+
 /* How often a reading is appended to the SD card log */
 #define SDLOG_INTERVAL_MS    (60 * 1000)
 

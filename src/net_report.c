@@ -165,9 +165,17 @@ static void __apply_weather(cJSON *root)
     cJSON *txt = cJSON_IsObject(wx) ? cJSON_GetObjectItemCaseSensitive(wx, "text") : NULL;
     cJSON *wind = cJSON_IsObject(wx) ? cJSON_GetObjectItemCaseSensitive(wx, "wind") : NULL;
 
+    cJSON *lat = cJSON_GetObjectItemCaseSensitive(root, "lat");
+    cJSON *lon = cJSON_GetObjectItemCaseSensitive(root, "lon");
+
     tal_mutex_lock(sg_mutex);
-    snprintf(sg_cfg.location, sizeof(sg_cfg.location), "%s",
-             (cJSON_IsString(loc) && loc->valuestring) ? loc->valuestring : "");
+    if (cJSON_IsString(loc) && loc->valuestring && loc->valuestring[0]) {
+        snprintf(sg_cfg.location, sizeof(sg_cfg.location), "%s", loc->valuestring);
+    }
+    if (cJSON_IsNumber(lat) && cJSON_IsNumber(lon)) {
+        sg_cfg.lat = (float)lat->valuedouble;
+        sg_cfg.lon = (float)lon->valuedouble;
+    }
     sg_cfg.wx_valid = cJSON_IsNumber(t);
     {
         cJSON *day = cJSON_IsObject(wx) ? cJSON_GetObjectItemCaseSensitive(wx, "is_day") : NULL;
@@ -178,6 +186,11 @@ static void __apply_weather(cJSON *root)
         sg_cfg.wx_temp_x10 = __to_x10(t->valuedouble);
         sg_cfg.wx_wind_kmh = cJSON_IsNumber(wind) ? (int16_t)(wind->valuedouble + 0.5) : 0;
         __copy_str(sg_cfg.wx_dir, sizeof(sg_cfg.wx_dir), wx, "dir");
+        {
+            cJSON *code = cJSON_GetObjectItemCaseSensitive(wx, "code");
+            sg_cfg.wx_code = cJSON_IsNumber(code) ? (int16_t)code->valuedouble : 3;
+        }
+        sg_cfg.wx_at_s = __uptime_s();
         snprintf(sg_cfg.wx_text, sizeof(sg_cfg.wx_text), "%s",
                  (cJSON_IsString(txt) && txt->valuestring) ? txt->valuestring : "");
     }
@@ -659,6 +672,10 @@ OPERATE_RET net_report_init(void)
     memset(&sg_cfg, 0, sizeof(sg_cfg));
     snprintf(sg_cfg.messages[0], NET_MSG_MAX, "%s", DEFAULT_MESSAGE);
     sg_cfg.count = 1;
+    snprintf(sg_cfg.location, sizeof(sg_cfg.location), "%s", DEFAULT_LOCATION);
+    sg_cfg.lat = DEFAULT_LAT;
+    sg_cfg.lon = DEFAULT_LON;
+    sg_cfg.moon_phase = -1;
     sg_cfg.version = 1;
 
     TUYA_CALL_ERR_RETURN(tal_wifi_init(__wifi_event_cb));

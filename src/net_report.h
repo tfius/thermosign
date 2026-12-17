@@ -42,13 +42,16 @@ typedef struct {
     uint8_t count;     // messages[] in use (>= 1: the default when the server has none)
     char messages[NET_MSG_COUNT][NET_MSG_MAX];
     /* outside weather for the location set on the server (thermostat server) */
-    char location[40];  // "" = not set
+    char location[40];
+    float lat, lon;     // for sunrise/sunset (default: app_config.h)
     bool wx_valid;
     int16_t wx_temp_x10;
     int16_t wx_wind_kmh;
     char wx_dir[4];     // wind from: "SW"
     char wx_text[32];   // "Partly cloudy"
     bool wx_is_day;
+    int16_t wx_code;    // WMO weather code (icon)
+    uint32_t wx_at_s;   // uptime (s) when the weather was received
     /* sky: sun times (local, from the server) and moon phase */
     bool sun_valid;
     char sunrise[6], sunset[6];  // "07:38"

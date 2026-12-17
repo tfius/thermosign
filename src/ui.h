@@ -7,6 +7,7 @@
 
 #include "tuya_cloud_types.h"
 #include "clock.h"
+#include "icons.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -75,10 +76,11 @@ void ui_show_clock(bool animate);
 void ui_fmt_tz(char *buf, size_t len, int32_t minutes);  // "UTC+1", "UTC+5:30"
 void ui_set_clock(bool valid, const CLOCK_TM_T *tm);
 
-/* Info view (today / visitors / weather): optional big line (48 px), then up to three lines
- * (24 px in @color, 20 px, 20 px). NULL or "" hides a line. */
-void ui_show_info(const char *big, const char *l1, uint32_t color, const char *l2, const char *l3,
-                  const char *caption, bool animate);
+/* Info view (today / visitors / weather): an icon and a big value (48 px) side by side, then
+ * up to three lines (24 px in @color, 20 px, 20 px). NULL/"" or ICON_NONE hides a part.
+ * @tint colours the person/face icons. */
+void ui_show_info(ICON_E icon, uint32_t tint, const char *big, const char *l1, uint32_t color, const char *l2,
+                  const char *l3, const char *caption, bool animate);
 
 /* Moon view: the moon drawn in its phase (0..1000, 0 new, 500 full), its name, how much is
  * lit, and a line like "full moon in 5 days". */
@@ -97,8 +99,9 @@ void ui_set_net_status(const char *text);
 void ui_set_setpoint(int16_t sp_x10, bool heating);
 void ui_set_alarm(UI_ALARM_E alarm, int16_t temp_x10, int16_t limit_x10, bool muted);
 
-/* Wake-up sequence: big temperature (with the time under it, @clock_text may be NULL) ->
- * the time dissolves while the temperature shrinks -> message marquee -> chart */
+/* Wake-up sequence: big temperature with the time under it (@clock_text may be NULL) -> the
+ * temperature shrinks to the top and the time moves under the message, which scrolls by ->
+ * the time dims away -> chart */
 void ui_play_intro(const char *message, const char *clock_text);
 bool ui_intro_running(void);
 void ui_skip_intro(void);
@@ -110,7 +113,7 @@ uint32_t ui_outro_ms(void);
 void ui_restore_main(void);
 
 /* Ad: scroll a message once in the chart area, then the chart comes back */
-void ui_play_ad(const char *message);
+void ui_play_ad(const char *message, const char *clock_text);  // the time under it, as on wake-up
 bool ui_ad_running(void);
 void ui_stop_ad(void);
 

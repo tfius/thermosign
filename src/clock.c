@@ -214,6 +214,11 @@ void clock_set_zone(int16_t offset_min, bool dst)
     sg_dst = dst;
 }
 
+int32_t clock_zone_s(uint32_t epoch)
+{
+    return __zone_s(epoch);
+}
+
 void clock_to_local(uint32_t epoch, CLOCK_TM_T *tm)
 {
     __split((int64_t)epoch + __zone_s(epoch), tm);

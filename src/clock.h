@@ -33,6 +33,9 @@ void clock_set_local(int hour, int min);
 /** Local time zone: minutes from UTC, plus EU summer time (+1 h) if @dst. */
 void clock_set_zone(int16_t offset_min, bool dst);
 
+/** Local offset from UTC at @epoch in seconds (zone + summer time). */
+int32_t clock_zone_s(uint32_t epoch);
+
 /** Local broken-down time; false while the clock is unknown. */
 bool clock_local(CLOCK_TM_T *tm);
 

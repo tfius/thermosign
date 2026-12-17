@@ -45,6 +45,7 @@
 #include "tdl_button_manage.h"
 
 #include "app_config.h"
+#include "astro.h"
 #include "buzzer.h"
 #include "clock.h"
 #include "dht11.h"
@@ -140,6 +141,7 @@ typedef enum {
 } VIEW_E;
 #define VIEW_STEP_MS   3750  // auto-advance during the 15 s countdown ...
 #define VIEWS_PER_WAKE 4     // ... so 4 views per wake-up
+#define WEATHER_MAX_AGE_S (3 * 3600)  // older outside weather (no internet / server) is not shown
 #define FORECAST_PTS  6           // 30 min ahead on the 1 h chart
 
 static int sg_view_base = VIEW_CLOCK;  // view the countdown started from (a tap moves it on)
@@ -245,6 +247,18 @@ static uint32_t __hist_points(const TEMP_HIST_T *hist, int16_t *pts)
     return points;
 }
 
+/* Valid points in a history (completed buckets + the running one). */
+static uint32_t __valid_points(const TEMP_HIST_T *hist)
+{
+    int16_t pts[HIST_LONG_LEN + 1];
+    uint32_t n = __hist_points(hist, pts), i, cnt = 0;
+
+    for (i = 0; i < n; i++) {
+        cnt += (TEMP_NONE != pts[i]);
+    }
+    return cnt;
+}
+
 /* Least-squares slope over the 1 h points: °C x10 per 5 min step. False if < 3 points. */
 static bool __trend(float *slope, int16_t *now)
 {
@@ -287,10 +301,37 @@ static void __show_trend(bool animate)
     ui_show_trend(ok, (int16_t)(slope * 12), (int16_t)(now + slope * FORECAST_PTS), lo <= hi, lo, hi, animate);
 }
 
+static uint32_t __valid_points(const TEMP_HIST_T *hist);
+static bool __trend(float *slope, int16_t *now);
+
+/* A view is only shown when it has something to show (no data / no clock / no internet). */
 static bool __view_ok(int v)
 {
-    return (VIEW_WEATHER != v || sg_wx_ok) && (VIEW_SKY != v || sg_sky_ok) && (VIEW_SUN != v || sg_sun_ok) &&
-           (VIEW_VISITORS != v || sg_set.show_visitors);
+    float slope;
+    int16_t now;
+    STATS_T st;
+
+    switch (v) {
+    case VIEW_CLOCK:
+    case VIEW_SUN:
+    case VIEW_SKY:
+        return sg_sky_ok;  // clock known
+    case VIEW_1H:
+        return __valid_points(&sg_hist_short) >= 2;
+    case VIEW_24H:
+        return __valid_points(&sg_hist_long) >= 2;
+    case VIEW_TREND:
+        return __trend(&slope, &now);
+    case VIEW_TODAY:
+        tstats_get(&st);
+        return st.minmax_valid && OPRT_OK == sg_data_rt;
+    case VIEW_VISITORS:
+        return sg_set.show_visitors;
+    case VIEW_WEATHER:
+        return sg_wx_ok;
+    default:
+        return true;
+    }
 }
 
 static int __view_next(int v)
@@ -371,26 +412,28 @@ static void __show_info_view(bool animate)
         } else {
             snprintf(cap, sizeof(cap), "today   no heating");
         }
-        ui_show_info(NULL, c, color, l2, l3, cap, animate);
+        ui_show_info(0x3DDC84 == color ? ICON_FACE_GOOD : ICON_FACE_OK, color, NULL, c, color, l2, l3, cap, animate);
     } else if (VIEW_VISITORS == sg_view) {
         snprintf(big, sizeof(big), "%u", (unsigned)st.day);
         snprintf(l2, sizeof(l2), "week %u   |   month %u", (unsigned)st.week, (unsigned)st.month);
         snprintf(cap, sizeof(cap), "visitors   yesterday %u", (unsigned)st.yesterday);
-        ui_show_info(big, 1 == st.day ? "visitor today" : "visitors today", 0x9AA3AD, l2, NULL, cap, animate);
+        ui_show_info(ICON_PERSON, 0x9AA3AD, big, 1 == st.day ? "visitor today" : "visitors today", 0x9AA3AD, l2, NULL,
+                     cap, animate);
     } else {  // weather
         NET_CONFIG_T c;
         net_config_get(&c);
         __fmt_t(t, sizeof(t), c.wx_temp_x10);
         snprintf(big, sizeof(big), "%s °C", t);
+        snprintf(l2, sizeof(l2), "wind %d km/h %s", c.wx_wind_kmh, c.wx_dir);
         if (OPRT_OK == sg_data_rt) {
             __fmt_t(t2, sizeof(t2), sg_data.temp_x10);
-            snprintf(l2, sizeof(l2), "inside %s °C   |   wind %d km/h %s", t2, c.wx_wind_kmh, c.wx_dir);
+            snprintf(l3, sizeof(l3), "inside %s °C", t2);
         } else {
-            snprintf(l2, sizeof(l2), "wind %d km/h %s", c.wx_wind_kmh, c.wx_dir);
+            l3[0] = '\0';
         }
         snprintf(l1, sizeof(l1), "%s", c.wx_text);
         snprintf(cap, sizeof(cap), "outside   %s", c.location);
-        ui_show_info(big, l1, 0xFFFFFF, l2, NULL, cap, animate);
+        ui_show_info(icon_for_wmo(c.wx_code, c.wx_is_day), 0, big, l1, 0xFFFFFF, l2, l3, cap, animate);
     }
 }
 
@@ -412,37 +455,44 @@ static void __refresh_chart(bool animate)
     }
     if (VIEW_SKY == sg_view) {  // moon
         NET_CONFIG_T c;
+        ASTRO_MOON_T m;
         char l3[40], cap[64];
-        int32_t days;
 
         net_config_get(&c);
-        days = ((c.moon_phase <= 500 ? 500 : 1500) - c.moon_phase) * 2953 / 100000;  // synodic month
-        if (days <= 0) {
+        astro_moon(clock_now(), &m);
+        if (m.days_to_full <= 0 || m.days_to_full >= 29) {
             snprintf(l3, sizeof(l3), "full moon tonight");
         } else {
-            snprintf(l3, sizeof(l3), "full moon in %d day%s", (int)days, 1 == days ? "" : "s");
+            snprintf(l3, sizeof(l3), "full moon in %d day%s", m.days_to_full, 1 == m.days_to_full ? "" : "s");
         }
         snprintf(cap, sizeof(cap), "moon   %s", c.location);
-        ui_show_moon(c.moon_phase, c.moon_name, c.moon_illum, l3, cap, animate);
+        ui_show_moon(m.phase, m.name, m.illum, l3, cap, animate);
         return;
     }
     if (VIEW_SUN == sg_view) {
         NET_CONFIG_T c;
         CLOCK_TM_T tm;
-        char mid[40], cap[64];
-        int32_t rise, set, now, left;
+        char mid[40], cap[64], rs[8], ss[8];
+        int16_t rise, set;
+        int32_t now, left, len;
+        uint32_t epoch = clock_now();
         bool up;
 
         net_config_get(&c);
         clock_local(&tm);
-        rise = atoi(c.sunrise) * 60 + atoi(c.sunrise + 3);  // "07:38"
-        set = atoi(c.sunset) * 60 + atoi(c.sunset + 3);
+        if (!astro_sun(epoch, clock_zone_s(epoch), c.lat, c.lon, &rise, &set)) {
+            ui_show_sun(false, 0, "", "", "no sunrise today", "sun", animate);
+            return;
+        }
         now = tm.hour * 60 + tm.min;
         up = now >= rise && now < set;
         left = up ? set - now : (now < rise ? rise - now : rise + 24 * 60 - now);
+        len = set - rise;
+        snprintf(rs, sizeof(rs), "%02d:%02d", rise / 60, rise % 60);
+        snprintf(ss, sizeof(ss), "%02d:%02d", set / 60, set % 60);
         snprintf(mid, sizeof(mid), "%s in %d h %02d min", up ? "sunset" : "sunrise", (int)(left / 60), (int)(left % 60));
-        snprintf(cap, sizeof(cap), "sun   %s daylight", c.day_len);
-        ui_show_sun(up, set > rise ? (now - rise) * 1000 / (set - rise) : 0, c.sunrise, c.sunset, mid, cap, animate);
+        snprintf(cap, sizeof(cap), "sun   %d h %02d min daylight", (int)(len / 60), (int)(len % 60));
+        ui_show_sun(up, len > 0 ? (now - rise) * 1000 / len : 0, rs, ss, mid, cap, animate);
         return;
     }
     if (VIEW_TODAY == sg_view || VIEW_VISITORS == sg_view || VIEW_WEATHER == sg_view) {
@@ -1212,8 +1262,14 @@ static void __main_task(void *arg)
                 if (next <= sg_view) {  // a full round: an ad first
                     char msg[NET_MSG_MAX];
 
+                    char clk[8] = "";
+                    CLOCK_TM_T tm;
+
                     net_message_random(msg, sizeof(msg));
-                    ui_play_ad(msg);
+                    if (clock_local(&tm)) {
+                        snprintf(clk, sizeof(clk), "%02d:%02d", tm.hour, tm.min);
+                    }
+                    ui_play_ad(msg, clk);
                     PR_NOTICE("ad: %s", msg);
                 }
             }
@@ -1230,11 +1286,10 @@ static void __main_task(void *arg)
             last_sec = now;
             tstats_tick((uint32_t)now);
             net_config_get(&c);
-            sg_wx_ok = c.wx_valid;
-            sg_sky_ok = c.moon_phase >= 0;
-            {
+            sg_wx_ok = c.wx_valid && (uint32_t)(now / 1000) - c.wx_at_s < WEATHER_MAX_AGE_S;
+            {  /* sun and moon are computed here from the clock (and the location) */
                 CLOCK_TM_T tm;
-                sg_sun_ok = c.sun_valid && clock_local(&tm);
+                sg_sky_ok = sg_sun_ok = clock_local(&tm);
             }
         }
 
@@ -1252,6 +1307,11 @@ static void __main_task(void *arg)
             int view = __view_at(sg_view_base, step > VIEWS_PER_WAKE - 1 ? VIEWS_PER_WAKE - 1 : step);
 
             if (view != sg_view || msg_was) {
+                static const char *const vnames[] = {"clock", "1h", "24h", "trend", "today", "visitors",
+                                                     "weather", "sun", "moon"};
+                if (view != sg_view) {
+                    PR_NOTICE("view: %s", vnames[view % VIEW_COUNT]);
+                }
                 sg_view = view;
                 __refresh_chart(true);
                 chart_dirty = false;
