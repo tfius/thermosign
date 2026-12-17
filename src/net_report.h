@@ -33,6 +33,7 @@ typedef struct {
     int16_t setpoint_x10;
     bool heating;
     const char *alarm;  // "none", "high", "low" (string literal)
+    uint32_t visitors_today;
 } NET_REPORT_T;
 
 typedef struct {
@@ -40,6 +41,21 @@ typedef struct {
     bool from_server;  // at least one config received from the message server
     uint8_t count;     // messages[] in use (>= 1: the default when the server has none)
     char messages[NET_MSG_COUNT][NET_MSG_MAX];
+    /* outside weather for the location set on the server (thermostat server) */
+    char location[40];  // "" = not set
+    bool wx_valid;
+    int16_t wx_temp_x10;
+    int16_t wx_wind_kmh;
+    char wx_dir[4];     // wind from: "SW"
+    char wx_text[32];   // "Partly cloudy"
+    bool wx_is_day;
+    /* sky: sun times (local, from the server) and moon phase */
+    bool sun_valid;
+    char sunrise[6], sunset[6];  // "07:38"
+    char day_len[16];            // "8 h 39 min"
+    int16_t moon_phase;          // 0..1000: 0 new, 500 full
+    int16_t moon_illum;          // %
+    char moon_name[20];
 } NET_CONFIG_T;
 
 /** Start Wi-Fi and the worker thread. Call after settings_init() and thermo_log_init(). */

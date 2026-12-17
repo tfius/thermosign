@@ -28,6 +28,8 @@ typedef enum {
     UI_MENU_TIME,
     UI_MENU_TZ,
     UI_MENU_DST,
+    UI_MENU_VISITORS,  // shown / hidden on the sign
+    UI_MENU_LOCATION,  // read-only: set on the server
     UI_MENU_PIN,
     UI_MENU_CLOSE,
     UI_MENU_COUNT
@@ -73,6 +75,21 @@ void ui_show_clock(bool animate);
 void ui_fmt_tz(char *buf, size_t len, int32_t minutes);  // "UTC+1", "UTC+5:30"
 void ui_set_clock(bool valid, const CLOCK_TM_T *tm);
 
+/* Info view (today / visitors / weather): optional big line (48 px), then up to three lines
+ * (24 px in @color, 20 px, 20 px). NULL or "" hides a line. */
+void ui_show_info(const char *big, const char *l1, uint32_t color, const char *l2, const char *l3,
+                  const char *caption, bool animate);
+
+/* Moon view: the moon drawn in its phase (0..1000, 0 new, 500 full), its name, how much is
+ * lit, and a line like "full moon in 5 days". */
+void ui_show_moon(int16_t moon_phase, const char *moon_name, int16_t illum, const char *line3,
+                  const char *caption, bool animate);
+
+/* Sun view: an arc over the horizon from sunrise (left) to sunset (right); the part of the
+ * day already gone is orange with the sun at its end (@up false: night, no sun). */
+void ui_show_sun(bool up, int32_t progress_permille, const char *rise, const char *set, const char *mid,
+                 const char *caption, bool animate);
+
 /* Trend view: rate in °C/h x10, forecast in 30 min, 24 h range for the caption. */
 void ui_show_trend(bool valid, int16_t rate_x10, int16_t in30_x10, bool range_valid, int16_t lo_x10, int16_t hi_x10,
                    bool animate);
@@ -80,8 +97,9 @@ void ui_set_net_status(const char *text);
 void ui_set_setpoint(int16_t sp_x10, bool heating);
 void ui_set_alarm(UI_ALARM_E alarm, int16_t temp_x10, int16_t limit_x10, bool muted);
 
-/* Wake-up sequence: big temperature -> shrink -> message marquee -> chart */
-void ui_play_intro(const char *message);
+/* Wake-up sequence: big temperature (with the time under it, @clock_text may be NULL) ->
+ * the time dissolves while the temperature shrinks -> message marquee -> chart */
+void ui_play_intro(const char *message, const char *clock_text);
 bool ui_intro_running(void);
 void ui_skip_intro(void);
 

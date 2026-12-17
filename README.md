@@ -31,6 +31,18 @@ server (standard library only) provides logging, messages, settings sync and a d
   First tap mutes. Alarm start/clear is reported to the server.
 - **Local log:** hourly averages are stored in flash (48 h) and delivered when the server is
   reachable, with the original measurement time. The 24 h chart survives a reboot.
+- **Views** (below the temperature, ~3.75 s each during the 15 s countdown, 4 per wake-up, the
+  next wake-up continues where the last stopped; a tap moves on, a full round plays an ad):
+  clock, 1 h chart (+ 30 min forecast), 24 h chart (+ yesterday), trend, today (min/max with
+  times, heating time, comfort), visitors (day/week/month), outside weather, sun (arc over the
+  horizon with sunrise/sunset), moon (drawn in its phase).
+- **Clock:** server time kept in the on-board PCF85063 RTC; time zone, EU summer time and a
+  manual time in the settings. Shown at the top and under the big temperature on wake-up.
+- **Visitors:** counted from the motion sensor (a new visit after 20 s without motion), per day,
+  week and month; finished periods are kept on the device and sent to the server. The count
+  can be hidden on the sign (settings or dashboard) and is still counted.
+- **Weather, sun and moon:** the server fetches Open-Meteo (no key) for each device's location
+  (set on the dashboard, default Ljubljana) every 10 minutes and computes the moon phase.
 - **Messages:** the server returns a random message from its list on every config request;
   default is "Welcome To Mu".
 

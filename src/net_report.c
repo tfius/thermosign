@@ -9,10 +9,13 @@
  *   log server:     POST /api/readings  {"id","reason","sensor","temp","humidity","motion",
  *                                        "setpoint","heating","alarm","measured_at","uptime_s"}
  *   message server: GET  /api/config?id=ID  -> {"messages":[...], ...}  (device picks at random)
- *   thermostat:     GET  /api/config?id=ID  -> {"now","rev","settings":{...}|null}
+ *   thermostat:     GET  /api/config?id=ID  -> {"now","rev","settings":{...}|null,
+ *                                               "location","weather":{"temp","text","wind"}|null}
  *                   POST /api/settings {"id","settings":{...}} -> {"rev","settings"}
  *
- * settings = {"setpoint","temp_min","temp_max","pin","log_ip","msg_ip","thermo_ip"}
+ *   log server:     POST /api/visitors {"id","period":"day|week|month","key","count","final":true}
+ *
+ * settings = {"setpoint","temp_min","temp_max","pin","log_ip","msg_ip","thermo_ip","tz_min","dst"}
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,6 +32,7 @@
 #include "net_report.h"
 #include "clock.h"
 #include "settings.h"
+#include "stats.h"
 #include "thermo_log.h"
 
 /***********************************************************
@@ -130,6 +134,56 @@ static void __apply_message(cJSON *root)
     tal_mutex_unlock(sg_mutex);
 }
 
+static void __copy_str(char *dst, size_t len, cJSON *obj, const char *key)
+{
+    cJSON *it = cJSON_IsObject(obj) ? cJSON_GetObjectItemCaseSensitive(obj, key) : NULL;
+    snprintf(dst, len, "%s", (cJSON_IsString(it) && it->valuestring) ? it->valuestring : "");
+}
+
+/* "sky":{"sunrise","sunset","day_len","moon":{"phase","illum","name"}} (call with sg_mutex held) */
+static void __apply_sky(cJSON *sky)
+{
+    cJSON *m = cJSON_IsObject(sky) ? cJSON_GetObjectItemCaseSensitive(sky, "moon") : NULL;
+    cJSON *ph = cJSON_IsObject(m) ? cJSON_GetObjectItemCaseSensitive(m, "phase") : NULL;
+    cJSON *il = cJSON_IsObject(m) ? cJSON_GetObjectItemCaseSensitive(m, "illum") : NULL;
+
+    __copy_str(sg_cfg.sunrise, sizeof(sg_cfg.sunrise), sky, "sunrise");
+    __copy_str(sg_cfg.sunset, sizeof(sg_cfg.sunset), sky, "sunset");
+    __copy_str(sg_cfg.day_len, sizeof(sg_cfg.day_len), sky, "day_len");
+    sg_cfg.sun_valid = sg_cfg.sunrise[0] && sg_cfg.sunset[0];
+    sg_cfg.moon_phase = cJSON_IsNumber(ph) ? (int16_t)(ph->valuedouble * 1000) : -1;
+    sg_cfg.moon_illum = cJSON_IsNumber(il) ? (int16_t)il->valuedouble : 0;
+    __copy_str(sg_cfg.moon_name, sizeof(sg_cfg.moon_name), m, "name");
+}
+
+/* "location" and "weather":{"temp","text","wind"} (null = no location / no data). */
+static void __apply_weather(cJSON *root)
+{
+    cJSON *loc = cJSON_GetObjectItemCaseSensitive(root, "location");
+    cJSON *wx = cJSON_GetObjectItemCaseSensitive(root, "weather");
+    cJSON *t = cJSON_IsObject(wx) ? cJSON_GetObjectItemCaseSensitive(wx, "temp") : NULL;
+    cJSON *txt = cJSON_IsObject(wx) ? cJSON_GetObjectItemCaseSensitive(wx, "text") : NULL;
+    cJSON *wind = cJSON_IsObject(wx) ? cJSON_GetObjectItemCaseSensitive(wx, "wind") : NULL;
+
+    tal_mutex_lock(sg_mutex);
+    snprintf(sg_cfg.location, sizeof(sg_cfg.location), "%s",
+             (cJSON_IsString(loc) && loc->valuestring) ? loc->valuestring : "");
+    sg_cfg.wx_valid = cJSON_IsNumber(t);
+    {
+        cJSON *day = cJSON_IsObject(wx) ? cJSON_GetObjectItemCaseSensitive(wx, "is_day") : NULL;
+        sg_cfg.wx_is_day = !cJSON_IsFalse(day);
+    }
+    __apply_sky(cJSON_GetObjectItemCaseSensitive(root, "sky"));
+    if (sg_cfg.wx_valid) {
+        sg_cfg.wx_temp_x10 = __to_x10(t->valuedouble);
+        sg_cfg.wx_wind_kmh = cJSON_IsNumber(wind) ? (int16_t)(wind->valuedouble + 0.5) : 0;
+        __copy_str(sg_cfg.wx_dir, sizeof(sg_cfg.wx_dir), wx, "dir");
+        snprintf(sg_cfg.wx_text, sizeof(sg_cfg.wx_text), "%s",
+                 (cJSON_IsString(txt) && txt->valuestring) ? txt->valuestring : "");
+    }
+    tal_mutex_unlock(sg_mutex);
+}
+
 /* Parse {"setpoint","temp_min","temp_max","pin"} (addresses are ignored: device-owned). */
 static bool __parse_settings(cJSON *obj, TS_SETTINGS_T *s)
 {
@@ -150,6 +204,8 @@ static bool __parse_settings(cJSON *obj, TS_SETTINGS_T *s)
     it = cJSON_GetObjectItemCaseSensitive(obj, "temp_max");
     s->max_set = cJSON_IsNumber(it);
     s->max_x10 = s->max_set ? __to_x10(it->valuedouble) : 0;
+    it = cJSON_GetObjectItemCaseSensitive(obj, "show_visitors");
+    s->show_visitors = !cJSON_IsFalse(it);  // missing = shown
     it = cJSON_GetObjectItemCaseSensitive(obj, "pin");
     if (cJSON_IsString(it) && it->valuestring && 4 == strlen(it->valuestring)) {
         snprintf(s->pin, sizeof(s->pin), "%s", it->valuestring);
@@ -172,6 +228,7 @@ static void __apply_thermo_config(const char *json, bool with_message)
     if (with_message) {
         __apply_message(root);
     }
+    __apply_weather(root);
     it = cJSON_GetObjectItemCaseSensitive(root, "rev");
     if (cJSON_IsNumber(it)) {
         rev = (uint32_t)it->valuedouble;
@@ -386,7 +443,7 @@ static void __fmt_x10(char *buf, size_t len, bool valid, int32_t v)
 
 static OPERATE_RET __post_reading(const NET_REPORT_T *rep, uint32_t measured_at)
 {
-    char json[384], temp[16], humi[16], sp[16], at[16];
+    char json[448], temp[16], humi[16], sp[16], at[16];
     char *body;
     int status;
 
@@ -401,9 +458,11 @@ static OPERATE_RET __post_reading(const NET_REPORT_T *rep, uint32_t measured_at)
 
     snprintf(json, sizeof(json),
              "{\"id\":\"%s\",\"reason\":\"%s\",\"sensor\":\"%s\",\"temp\":%s,\"humidity\":%s,\"motion\":%s,"
-             "\"setpoint\":%s,\"heating\":%s,\"alarm\":\"%s\",\"measured_at\":%s,\"uptime_s\":%u}",
+             "\"setpoint\":%s,\"heating\":%s,\"alarm\":\"%s\",\"measured_at\":%s,\"uptime_s\":%u,"
+             "\"visitors_today\":%u}",
              sg_id, rep->reason, rep->sensor ? rep->sensor : "none", temp, humi, rep->motion ? "true" : "false", sp,
-             rep->heating ? "true" : "false", rep->alarm ? rep->alarm : "none", at, (unsigned)__uptime_s());
+             rep->heating ? "true" : "false", rep->alarm ? rep->alarm : "none", at, (unsigned)__uptime_s(),
+             (unsigned)rep->visitors_today);
 
     TS_SETTINGS_T st;
 
@@ -467,8 +526,9 @@ static void __push_settings(void)
     __fmt_x10(mx, sizeof(mx), st.max_set, st.max_x10);
     snprintf(json, sizeof(json),
              "{\"id\":\"%s\",\"settings\":{\"setpoint\":%s,\"temp_min\":%s,\"temp_max\":%s,\"pin\":\"%s\","
-             "\"log_ip\":\"%s\",\"msg_ip\":\"%s\",\"thermo_ip\":\"%s\",\"tz_min\":%d,\"dst\":%s}}",
-             sg_id, sp, mn, mx, st.pin, st.log_ip, st.msg_ip, st.thermo_ip, st.tz_min, st.dst ? "true" : "false");
+             "\"log_ip\":\"%s\",\"msg_ip\":\"%s\",\"thermo_ip\":\"%s\",\"tz_min\":%d,\"dst\":%s,\"show_visitors\":%s}}",
+             sg_id, sp, mn, mx, st.pin, st.log_ip, st.msg_ip, st.thermo_ip, st.tz_min, st.dst ? "true" : "false",
+             st.show_visitors ? "true" : "false");
 
     status = __http(st.thermo_ip, "POST", "/api/settings", json, &body);
     if (200 != status || NULL == body) {
@@ -482,6 +542,31 @@ static void __push_settings(void)
         PR_NOTICE("settings uploaded (rev %u)", (unsigned)it->valuedouble);
     }
     cJSON_Delete(root);
+}
+
+/* Send one finished visitor period. Returns true if one was sent. */
+static bool __send_visitors_one(void)
+{
+    static const char *const names[] = {"day", "week", "month"};
+    STATS_FINAL_T f;
+    TS_SETTINGS_T st;
+    char json[160], *body;
+    int status;
+
+    if (!tstats_next_final(&f)) {
+        return false;
+    }
+    settings_get(&st, NULL);
+    snprintf(json, sizeof(json), "{\"id\":\"%s\",\"period\":\"%s\",\"key\":%u,\"count\":%u,\"final\":true}", sg_id,
+             names[f.period], (unsigned)f.key, (unsigned)f.count);
+    status = __http(st.log_ip, "POST", "/api/visitors", json, &body);
+    if (status < 200 || status >= 300) {
+        PR_ERR("visitors upload failed (http %d)", status);
+        return false;
+    }
+    PR_NOTICE("visitors sent: %s", json);
+    tstats_mark_sent(&f);
+    return true;
 }
 
 /* Send one undelivered hourly entry from the local log. Returns true if one was sent. */
@@ -556,8 +641,8 @@ static void __net_task(void *arg)
             __fetch_config();
         }
 
-        /* 4. local-log backlog, one entry per round */
-        if (__send_backlog_one()) {
+        /* 4. local-log backlog and finished visitor periods, one per round */
+        if (__send_backlog_one() || __send_visitors_one()) {
             tal_semaphore_post(sg_sem);  // more may be waiting
         }
     }

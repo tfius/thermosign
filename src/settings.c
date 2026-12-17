@@ -13,7 +13,7 @@
 #include "settings.h"
 
 #define SETTINGS_KV_KEY "ts_set"
-#define SETTINGS_MAGIC  0x54535333  // "TSS3"
+#define SETTINGS_MAGIC  0x54535334  // "TSS4"
 
 typedef struct {
     uint32_t magic;
@@ -45,6 +45,7 @@ static void __defaults(TS_SETTINGS_T *s)
     snprintf(s->thermo_ip, sizeof(s->thermo_ip), "%s", REPORT_SERVER_IP);
     s->tz_min = DEFAULT_TZ_MIN;
     s->dst = DEFAULT_DST;
+    s->show_visitors = true;
 }
 
 bool settings_ip_valid(const char *ip)
@@ -174,6 +175,7 @@ void settings_sync_remote(bool has_record, uint32_t rev, const TS_SETTINGS_T *re
         sg_st.s.max_set = remote->max_set;
         sg_st.s.min_x10 = remote->min_x10;
         sg_st.s.max_x10 = remote->max_x10;
+        sg_st.s.show_visitors = remote->show_visitors;
         if (4 == strlen(remote->pin)) {
             snprintf(sg_st.s.pin, sizeof(sg_st.s.pin), "%s", remote->pin);
         }

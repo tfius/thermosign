@@ -8,8 +8,14 @@
  *   back to the middle as it dissolves). The motion sensor is ignored while the screen is on and
  *   listened to again once it starts fading: motion then brings it back (a "heartbeat"), or
  *   wakes it up when it is off.
- * - Chart area: during the 15 s countdown it steps clock -> 1 h (+ forecast) -> 24 h
- *   (+ yesterday) -> trend. A tap jumps to the next view (and restarts the countdown); a tap on the
+ * - Wake-up: big temperature with the time under it; the time dissolves, the temperature
+ *   shrinks to the top, an ad scrolls by.
+ * - Below it, views step on every ~3.75 s of the 15 s countdown, 4 per wake-up, the next
+ *   wake-up continuing where the last one stopped: clock, 1 h (+ forecast), 24 h
+ *   (+ yesterday), trend, today (min/max, heating, comfort), visitors, outside weather, sky
+ *   (sun over the horizon with sunrise/sunset), moon (drawn in its phase).
+ *   A tap moves to the next view; after a full round a tap plays an ad.
+ * - Visitors are counted from the motion sensor per day/week/month (stats.c). A tap jumps to the next view (and restarts the countdown); a tap on the
  *   trend plays a random ad from the server, then it starts again at 1 h.
  * - Settings (gear icon, PIN): thermostat setpoint, alarm limits, server addresses, PIN.
  *   Synced with the thermostat server per device ID (see settings.h). "HEAT" = simulated
@@ -46,6 +52,7 @@
 #include "sdlog.h"
 #include "settings.h"
 #include "sht40.h"
+#include "stats.h"
 #include "thermo_log.h"
 #include "ui.h"
 
@@ -124,13 +131,23 @@ typedef enum {
     VIEW_1H,
     VIEW_24H,
     VIEW_TREND,
+    VIEW_TODAY,
+    VIEW_VISITORS,
+    VIEW_WEATHER,
+    VIEW_SUN,
+    VIEW_SKY,
     VIEW_COUNT
 } VIEW_E;
-#define VIEW_STEP_MS  3750  // auto-advance through the 4 views during the 15 s countdown
+#define VIEW_STEP_MS   3750  // auto-advance during the 15 s countdown ...
+#define VIEWS_PER_WAKE 4     // ... so 4 views per wake-up
 #define FORECAST_PTS  6           // 30 min ahead on the 1 h chart
 
 static int sg_view_base = VIEW_CLOCK;  // view the countdown started from (a tap moves it on)
 static int sg_view = VIEW_CLOCK;       // view on screen
+static int sg_next_view = VIEW_CLOCK;  // where the next wake-up starts
+static bool sg_wx_ok = false;          // outside weather available (view shown only then)
+static bool sg_sky_ok = false;         // moon phase available
+static bool sg_sun_ok = false;         // sunrise/sunset and the clock available
 static int16_t sg_yesterday[HIST_LONG_LEN + 1];  // same hours 24 h earlier, for the 24 h chart
 static SCREEN_STATE_E sg_screen = SCREEN_OFF;
 
@@ -270,6 +287,113 @@ static void __show_trend(bool animate)
     ui_show_trend(ok, (int16_t)(slope * 12), (int16_t)(now + slope * FORECAST_PTS), lo <= hi, lo, hi, animate);
 }
 
+static bool __view_ok(int v)
+{
+    return (VIEW_WEATHER != v || sg_wx_ok) && (VIEW_SKY != v || sg_sky_ok) && (VIEW_SUN != v || sg_sun_ok) &&
+           (VIEW_VISITORS != v || sg_set.show_visitors);
+}
+
+static int __view_next(int v)
+{
+    for (int i = 1; i <= VIEW_COUNT; i++) {
+        if (__view_ok((v + i) % VIEW_COUNT)) {
+            return (v + i) % VIEW_COUNT;
+        }
+    }
+    return v;
+}
+
+static int __view_at(int base, uint32_t step)
+{
+    int v = __view_ok(base) ? base : __view_next(base);
+
+    while (step--) {
+        v = __view_next(v);
+    }
+    return v;
+}
+
+static const char *__comfort(uint32_t *color)
+{
+    int16_t t = sg_data.temp_x10;
+    uint16_t h = sg_data.humi_x10;
+
+    if (OPRT_OK != sg_data_rt) {
+        *color = 0x9AA3AD;
+        return "no sensor";
+    }
+    if (t < 180) {
+        *color = 0x7FB8FF;
+        return "Cool";
+    }
+    if (t > 250) {
+        *color = 0xFF7A50;
+        return "Warm";
+    }
+    if (h < 300) {
+        *color = 0xFFD25A;
+        return "A bit dry";
+    }
+    if (h > 650) {
+        *color = 0x7FB8FF;
+        return "Humid";
+    }
+    *color = 0x3DDC84;
+    return "Comfortable";
+}
+
+static void __fmt_t(char *buf, size_t len, int32_t v)
+{
+    snprintf(buf, len, "%s%d.%d", (v < 0) ? "-" : "", (int)(abs(v) / 10), (int)(abs(v) % 10));
+}
+
+static void __show_info_view(bool animate)
+{
+    char big[24], l1[48], l2[64], l3[64], cap[64], t[12], t2[12];
+    uint32_t color = 0xFFFFFF;
+    STATS_T st;
+
+    tstats_get(&st);
+    if (VIEW_TODAY == sg_view) {
+        const char *c = __comfort(&color);
+        if (st.minmax_valid) {
+            __fmt_t(t, sizeof(t), st.tmin_x10);
+            snprintf(l2, sizeof(l2), "low %s° at %02u:%02u", t, st.tmin_h, st.tmin_m);
+            __fmt_t(t, sizeof(t), st.tmax_x10);
+            snprintf(l3, sizeof(l3), "high %s° at %02u:%02u", t, st.tmax_h, st.tmax_m);
+        } else {
+            snprintf(l2, sizeof(l2), "no readings yet today");
+            l3[0] = '\0';
+        }
+        if (st.heat_s >= 60) {
+            snprintf(cap, sizeof(cap), "today   heating %u h %02u min", (unsigned)(st.heat_s / 3600),
+                     (unsigned)(st.heat_s / 60 % 60));
+        } else {
+            snprintf(cap, sizeof(cap), "today   no heating");
+        }
+        ui_show_info(NULL, c, color, l2, l3, cap, animate);
+    } else if (VIEW_VISITORS == sg_view) {
+        snprintf(big, sizeof(big), "%u", (unsigned)st.day);
+        snprintf(l2, sizeof(l2), "week %u   |   month %u", (unsigned)st.week, (unsigned)st.month);
+        snprintf(cap, sizeof(cap), "visitors   yesterday %u", (unsigned)st.yesterday);
+        ui_show_info(big, 1 == st.day ? "visitor today" : "visitors today", 0x9AA3AD, l2, NULL, cap, animate);
+    } else {  // weather
+        NET_CONFIG_T c;
+        net_config_get(&c);
+        __fmt_t(t, sizeof(t), c.wx_temp_x10);
+        snprintf(big, sizeof(big), "%s °C", t);
+        if (OPRT_OK == sg_data_rt) {
+            __fmt_t(t2, sizeof(t2), sg_data.temp_x10);
+            snprintf(l2, sizeof(l2), "inside %s °C   |   wind %d km/h %s", t2, c.wx_wind_kmh, c.wx_dir);
+        } else {
+            snprintf(l2, sizeof(l2), "wind %d km/h %s", c.wx_wind_kmh, c.wx_dir);
+        }
+        snprintf(l1, sizeof(l1), "%s", c.wx_text);
+        snprintf(cap, sizeof(cap), "outside   %s", c.location);
+        ui_show_info(big, l1, 0xFFFFFF, l2, NULL, cap, animate);
+    }
+}
+
 static void __refresh_chart(bool animate)
 {
     int16_t pts[HIST_LONG_LEN + 1 + FORECAST_PTS], fc[HIST_LONG_LEN + 1 + FORECAST_PTS];
@@ -284,6 +408,45 @@ static void __refresh_chart(bool animate)
     }
     if (VIEW_CLOCK == sg_view) {
         ui_show_clock(animate);
+        return;
+    }
+    if (VIEW_SKY == sg_view) {  // moon
+        NET_CONFIG_T c;
+        char l3[40], cap[64];
+        int32_t days;
+
+        net_config_get(&c);
+        days = ((c.moon_phase <= 500 ? 500 : 1500) - c.moon_phase) * 2953 / 100000;  // synodic month
+        if (days <= 0) {
+            snprintf(l3, sizeof(l3), "full moon tonight");
+        } else {
+            snprintf(l3, sizeof(l3), "full moon in %d day%s", (int)days, 1 == days ? "" : "s");
+        }
+        snprintf(cap, sizeof(cap), "moon   %s", c.location);
+        ui_show_moon(c.moon_phase, c.moon_name, c.moon_illum, l3, cap, animate);
+        return;
+    }
+    if (VIEW_SUN == sg_view) {
+        NET_CONFIG_T c;
+        CLOCK_TM_T tm;
+        char mid[40], cap[64];
+        int32_t rise, set, now, left;
+        bool up;
+
+        net_config_get(&c);
+        clock_local(&tm);
+        rise = atoi(c.sunrise) * 60 + atoi(c.sunrise + 3);  // "07:38"
+        set = atoi(c.sunset) * 60 + atoi(c.sunset + 3);
+        now = tm.hour * 60 + tm.min;
+        up = now >= rise && now < set;
+        left = up ? set - now : (now < rise ? rise - now : rise + 24 * 60 - now);
+        snprintf(mid, sizeof(mid), "%s in %d h %02d min", up ? "sunset" : "sunrise", (int)(left / 60), (int)(left % 60));
+        snprintf(cap, sizeof(cap), "sun   %s daylight", c.day_len);
+        ui_show_sun(up, set > rise ? (now - rise) * 1000 / (set - rise) : 0, c.sunrise, c.sunset, mid, cap, animate);
+        return;
+    }
+    if (VIEW_TODAY == sg_view || VIEW_VISITORS == sg_view || VIEW_WEATHER == sg_view) {
+        __show_info_view(animate);
         return;
     }
     c.setpoint_x10 = sg_set.setpoint_x10;
@@ -401,6 +564,10 @@ static void __report(const char *reason)
         .heating = sg_heating,
         .alarm = (UI_ALARM_HIGH == sg_alarm) ? "high" : (UI_ALARM_LOW == sg_alarm) ? "low" : "none",
     };
+    STATS_T st;
+
+    tstats_get(&st);
+    rep.visitors_today = st.day;
     net_report_send(&rep);
 }
 
@@ -560,11 +727,17 @@ static void __screen_wake(void)
     if (SCREEN_OFF == sg_screen) {
         char msg[NET_MSG_MAX];
 
-        sg_view_base = sg_view = VIEW_CLOCK;
+        char clk[8] = "";
+        CLOCK_TM_T tm;
+
+        sg_view_base = sg_view = __view_at(sg_next_view, 0);
         __refresh_all();
         ui_blank(false);
         net_message_random(msg, sizeof(msg));
-        ui_play_intro(msg);
+        if (clock_local(&tm)) {
+            snprintf(clk, sizeof(clk), "%02d:%02d", tm.hour, tm.min);
+        }
+        ui_play_intro(msg, clk);
         net_config_refresh();  // pick up new messages / settings from the server
         tal_system_sleep(60);  // let LVGL draw the first frame before lighting up
     } else {
@@ -639,6 +812,14 @@ static void __menu_show(void)
     vals[UI_MENU_TIME] = tm_s;
     vals[UI_MENU_TZ] = tz;
     vals[UI_MENU_DST] = sg_set.dst ? "EU auto" : "off";
+    {
+        static char loc[40];
+        NET_CONFIG_T c;
+        net_config_get(&c);
+        snprintf(loc, sizeof(loc), "%s", c.location[0] ? c.location : "set on server");
+        vals[UI_MENU_LOCATION] = loc;
+    }
+    vals[UI_MENU_VISITORS] = sg_set.show_visitors ? "shown" : "hidden";
 
     __fmt_temp(sp, sizeof(sp), true, sg_set.setpoint_x10);
     __fmt_temp(mn, sizeof(mn), sg_set.min_set, sg_set.min_x10);
@@ -714,6 +895,16 @@ static void __menu_select(int item)
         __menu_show();
         return;
     }
+    case UI_MENU_VISITORS: {
+        TS_SETTINGS_T s = sg_set;
+        s.show_visitors = !s.show_visitors;
+        __settings_save(&s);
+        __menu_show();
+        return;
+    }
+    case UI_MENU_LOCATION:  // set on the server (a city name needs a keyboard)
+        __menu_show();
+        return;
     case UI_MENU_PIN:
         ui_entry_show(UI_ENTRY_PIN, "New PIN", "");
         sg_mode = MODE_PIN_NEW1;
@@ -888,7 +1079,7 @@ static void __main_task(void *arg)
     uint32_t n;
     int32_t motion_ema = 0;  // 0..1000
     bool msg_now, msg_was = false;
-    SYS_TIME_T last_sdlog = 0;
+    SYS_TIME_T last_sdlog = 0, last_sec = 0;
     bool net_expired = false;
 
     (void)arg;
@@ -991,6 +1182,7 @@ static void __main_task(void *arg)
                 sg_mode = MODE_NORMAL;
             }
             last_activity = now - SCREEN_TIMEOUT_MS;  // the fade runs from here
+            sg_next_view = __view_next(sg_view);       // the next wake-up continues from here
             sg_screen = SCREEN_FADING;
             ui_play_outro();
             PR_NOTICE("screen fading");
@@ -1012,20 +1204,38 @@ static void __main_task(void *arg)
                 ui_skip_intro();
             } else if (ui_ad_running()) {
                 ui_stop_ad();  // back to the (1 h) chart
-            } else if (VIEW_TREND != sg_view) {
-                sg_view_base = sg_view + 1;  // next view now; the countdown restarts from it
-                __report("touch");           // test trigger: a tap sends the current reading
             } else {
-                char msg[NET_MSG_MAX];
+                int next = __view_next(sg_view);
 
-                sg_view_base = VIEW_CLOCK;  // trend -> ad -> clock
-                net_message_random(msg, sizeof(msg));
-                ui_play_ad(msg);
-                PR_NOTICE("ad: %s", msg);
+                sg_view_base = next;  // next view now; the countdown restarts from it
+                __report("touch");    // test trigger: a tap sends the current reading
+                if (next <= sg_view) {  // a full round: an ad first
+                    char msg[NET_MSG_MAX];
+
+                    net_message_random(msg, sizeof(msg));
+                    ui_play_ad(msg);
+                    PR_NOTICE("ad: %s", msg);
+                }
             }
         }
         if (SCREEN_ON == sg_screen) {
             __settings_step(was_on && gear);
+        }
+
+        /* ---- visitors / today's stats; weather availability ---- */
+        tstats_motion(sg_motion, (uint32_t)now);
+        if (now - last_sec >= 1000) {
+            NET_CONFIG_T c;
+
+            last_sec = now;
+            tstats_tick((uint32_t)now);
+            net_config_get(&c);
+            sg_wx_ok = c.wx_valid;
+            sg_sky_ok = c.moon_phase >= 0;
+            {
+                CLOCK_TM_T tm;
+                sg_sun_ok = c.sun_valid && clock_local(&tm);
+            }
         }
 
         /* ---- clock (small one at the top, and the clock view) ---- */
@@ -1039,7 +1249,7 @@ static void __main_task(void *arg)
         msg_now = ui_intro_running() || ui_ad_running();
         if (SCREEN_ON == sg_screen && !msg_now) {
             uint32_t step = (uint32_t)(now - last_activity) / VIEW_STEP_MS;
-            int view = (sg_view_base + (int)(step > VIEW_COUNT - 1 ? VIEW_COUNT - 1 : step)) % VIEW_COUNT;
+            int view = __view_at(sg_view_base, step > VIEWS_PER_WAKE - 1 ? VIEWS_PER_WAKE - 1 : step);
 
             if (view != sg_view || msg_was) {
                 sg_view = view;
@@ -1069,6 +1279,7 @@ static void __main_task(void *arg)
             }
             thermo_dirty |= __thermostat_update();
             alarm_dirty |= __alarm_update();
+            tstats_sample(OPRT_OK == sg_data_rt, sg_data.temp_x10, sg_heating, SENSOR_INTERVAL_MS);
             if (alarm_dirty && UI_ALARM_NONE != sg_alarm) {
                 last_activity = now;
                 __screen_wake();
@@ -1170,6 +1381,7 @@ void user_main(void)
     TUYA_CALL_ERR_LOG(settings_init());
     TUYA_CALL_ERR_LOG(sdlog_init());
     TUYA_CALL_ERR_LOG(thermo_log_init());
+    TUYA_CALL_ERR_LOG(tstats_init());
     TUYA_CALL_ERR_LOG(net_report_init());
 
     THREAD_CFG_T thrd_param = {0};
