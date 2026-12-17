@@ -16,8 +16,9 @@
  *   +198  gear icon -> settings
  *
  * A thin arc along the round edge counts down to the screen timeout (on top of everything).
- * While a message scrolls it shows the message's progress instead (empty -> full), so it
- * runs straight into the countdown.
+ * While a message scrolls it shows the message's progress instead: it fills from 12 o'clock
+ * counter-clockwise, and the countdown then empties it from the same side, so the moving edge
+ * keeps going round the same way.
  *
  * Full-screen overlays (all black, they swallow taps): PIN/IP keypad, settings menu,
  * number editor. Touch callbacks only latch results; the main task drives the flow.
@@ -104,6 +105,7 @@ static lv_obj_t *sg_gear;
 static lv_obj_t *sg_countdown;
 static int32_t sg_countdown_val = -1;
 static int32_t sg_mq_from, sg_mq_to;  // marquee start/end x, for the progress arc
+static lv_arc_mode_t sg_arc_mode = LV_ARC_MODE_NORMAL;
 static lv_obj_t *sg_motion_eye;
 static int32_t sg_temp_pos = 1000;  // intro/outro position of the temperature (0 big .. 1000 final)
 static int32_t sg_motion_level = -1;
@@ -233,6 +235,17 @@ static void __opa_cb(void *var, int32_t v)
     lv_obj_set_style_opa(var, (lv_opa_t)v, 0);
 }
 
+/* Edge arc direction: REVERSE (fills counter-clockwise) for message progress, NORMAL for the
+ * countdown. Call with the LVGL lock held or from the LVGL thread. */
+static void __arc_mode(lv_arc_mode_t mode)
+{
+    if (mode != sg_arc_mode) {
+        lv_arc_set_mode(sg_countdown, mode);
+        sg_arc_mode = mode;
+        sg_countdown_val = -1;  // force a redraw of the value
+    }
+}
+
 /* Set the edge arc (call with the LVGL lock held or from the LVGL thread). */
 static void __arc_set(int32_t v)
 {
@@ -326,6 +339,7 @@ static void __marquee_start(lv_anim_completed_cb_t done)
     lv_obj_align(sg_msg_label, LV_ALIGN_LEFT_MID, from, 0);
     sg_mq_from = from;
     sg_mq_to = to;
+    __arc_mode(LV_ARC_MODE_REVERSE);
     __arc_set(0);
 
     lv_anim_init(&m);
@@ -861,6 +875,7 @@ void ui_play_intro(const char *message)
     lv_obj_set_style_opa(sg_msg_box, LV_OPA_COVER, 0);
     lv_obj_set_style_opa(sg_row, LV_OPA_TRANSP, 0);
     __temp_intro_cb(sg_temp_label, 0);  // big and centred
+    __arc_mode(LV_ARC_MODE_REVERSE);
     __arc_set(0);                       // fills up with the message, then counts down
 
     /* 1. hold, then shrink + move the temperature up */
@@ -1175,6 +1190,7 @@ void ui_set_countdown(uint32_t permille)
 {
     lv_vendor_disp_lock();
     if (!sg_intro && !sg_ad) {  // while a message plays the arc shows its progress
+        __arc_mode(LV_ARC_MODE_NORMAL);
         __arc_set((int32_t)permille);
     }
     lv_vendor_disp_unlock();
