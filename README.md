@@ -20,15 +20,17 @@ server (standard library only) provides logging, messages, settings sync and a d
 
 ## What it does
 
-- **Wake-up sequence:** big temperature, then it shrinks to the top, a message from the server
-  scrolls across, and the temperature chart appears. Tap to skip.
-- **Screen** fades out 15 s after the last activity. Motion (PIR), touch or a button wakes it.
-- **Chart:** last hour in 5 min steps; tap the background to switch to 24 h in 1 h steps.
-- **Thermostat:** tap the `SET 21.5°` button, change with − / +, saved 3 s after the last touch
-  and pushed to the server. A setpoint changed on the server is picked up by the device.
-  The button turns orange (`HEAT`) while the temperature is below the setpoint (simulated heating).
-- **Alarm:** min/max limits are set on the server. Outside them: red banner, beeps, screen stays on.
-  First tap mutes. Alarm start/clear is reported to the server.
+- **Wake-up sequence:** the temperature in orange at 1.5x with the bold clock under it; the
+  temperature shrinks to the top, the clock moves (small) under a message from the server that
+  scrolls across; then the clock dims away and the views come in. Tap to skip.
+- **Screen** fades out 15 s after the last touch: the temperature grows back to the middle with
+  the clock, holds 2 s and dissolves. Motion (PIR) or touch wakes it; motion during the fade
+  brings it back.
+- **Thermostat:** setpoint in the settings (gear icon, PIN) or on the server dashboard; the
+  latest change wins. The `HEAT` chip lights up while the temperature is below the setpoint
+  (simulated heating); it can be hidden.
+- **Alarm:** below/above limits in the settings or on the server. Outside them: red banner,
+  beeps, screen stays on. First tap mutes. Alarm start/clear is reported to the server.
 - **Local log:** hourly averages are stored in flash (48 h) and delivered when the server is
   reachable, with the original measurement time. The 24 h chart survives a reboot.
 - **Views** (below the temperature, ~3.75 s each during the 15 s countdown, 4 per wake-up, the
@@ -89,9 +91,11 @@ Data: `server/state.json` (settings) and `server/readings.jsonl` (readings/event
 
 | Device API | |
 |---|---|
-| `GET /api/config?id=…` | `{"now","message","setpoint","setpoint_rev","temp_min","temp_max"}` |
-| `POST /api/setpoint` | `{"id","setpoint"}` → config |
+| `GET /api/config?id=…` | `{"now","messages","message","rev","settings","location","weather","sky"}` |
+| `POST /api/settings` | `{"id","settings"}` → `{"rev","settings"}` |
 | `POST /api/readings` | `{"id","reason","sensor","temp","humidity","motion","setpoint","heating","alarm","measured_at","uptime_s"}` |
+| `POST /api/visitors` | `{"id","period":"day\|week\|month","key","count","final"}` |
+| `POST /api/ads` | `{"id","text","source","audience","duration_ms","at"}` (proof of play) |
 
 `reason`: `touch`, `hourly`, `alarm_high`, `alarm_low`, `alarm_clear`.
 

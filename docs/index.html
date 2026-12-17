@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ThermoSign</title>
-<meta name="description" content="ThermoSign: a smart temperature sign on a round 1.75&quot; AMOLED. Thermometer, thermostat and digital signage in one device, built on TuyaOpen.">
+<meta name="description" content="ThermoSign: a smart temperature sign on a round 1.75&quot; AMOLED. Thermometer, thermostat, clock and digital signage in one device, built on TuyaOpen.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -48,7 +48,7 @@ html, body { margin: 0; }
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
   font-size: 18px;
   line-height: 1.5;
   overflow-x: hidden;
@@ -84,7 +84,7 @@ code { background: var(--accent-soft); padding: .08em .35em; border-radius: 5px;
 h1, h2, h3 { margin: 0; line-height: 1.1; letter-spacing: -.02em; }
 h1 { font-size: clamp(48px, 8vw, 104px); font-weight: 800; }
 h2 { font-size: clamp(32px, 4.6vw, 56px); font-weight: 800; margin-bottom: 28px; }
-h3 { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+h3 { font-size: 19px; font-weight: 700; margin-bottom: 6px; }
 .lead { font-size: clamp(19px, 2vw, 24px); color: var(--muted); max-width: 46ch; margin: 18px 0 0; }
 p { margin: 0 0 12px; }
 .muted { color: var(--muted); }
@@ -94,7 +94,10 @@ p { margin: 0 0 12px; }
 .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.grid.tight { gap: 14px; }
 .split { display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: center; }
+.split.wide-r { grid-template-columns: .8fr 1.2fr; }
+.split.wide-r2 { grid-template-columns: .9fr 1.1fr; }
 .split > *, .hero > *, .grid > * { min-width: 0; }
 .card {
   background: var(--card);
@@ -103,20 +106,25 @@ p { margin: 0 0 12px; }
   padding: 22px 22px 18px;
 }
 .card p, .card li { color: var(--muted); font-size: 16px; }
+.tight .card { padding: 16px 18px 12px; }
+.tight .card p { font-size: 15px; line-height: 1.45; margin: 0; }
 .card .num {
   font-family: var(--mono); font-size: 13px; color: var(--accent); margin-bottom: 8px; display: block;
 }
 ul.clean { list-style: none; padding: 0; margin: 0; }
-ul.clean li { padding: 7px 0 7px 26px; position: relative; }
+ul.clean li { padding: 6px 0 6px 26px; position: relative; }
 ul.clean li::before {
-  content: ""; position: absolute; left: 4px; top: 16px; width: 10px; height: 2px; background: var(--accent);
+  content: ""; position: absolute; left: 4px; top: 17px; width: 10px; height: 2px; background: var(--accent);
 }
+ul.cols { columns: 2; column-gap: 28px; }
+ul.cols li { break-inside: avoid; }
 .pill {
   display: inline-block; font-family: var(--mono); font-size: 13px;
   padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted);
   margin: 0 6px 8px 0; background: var(--card);
 }
 .pill.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.sl { font-weight: 600; color: var(--accent); }
 
 /* ---------- title ---------- */
 .hero { display: grid; grid-template-columns: 1fr auto; gap: 56px; align-items: center; }
@@ -147,69 +155,112 @@ ul.clean li::before {
   color: #fff;
   font-family: Inter, system-ui, sans-serif;
 }
-.display .layer { position: absolute; inset: 0; transition: opacity .6s ease; }
-.d-arc { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
-.d-arc circle { fill: none; stroke: #8a8a8a; stroke-width: 1.4; stroke-linecap: round; }
-.d-status {
-  position: absolute; top: 9%; left: 0; right: 0; text-align: center;
-  font-size: 3.4cqw; color: #8a8f98; letter-spacing: .02em;
+.d-shift { position: absolute; inset: 0; transition: transform .8s ease; }
+.d-arc { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1) rotate(-90deg); transition: opacity .5s; }
+.d-arc circle { fill: none; stroke: #9AA3AD; stroke-width: 1; stroke-linecap: round; }
+.d-top {
+  position: absolute; top: 10.9%; left: 0; right: 0; text-align: center;
+  font-size: 4.3cqw; font-weight: 600; color: #B8BEC6; transform: translateY(-50%);
 }
-.d-status .bars { display: none; gap: .6cqw; align-items: flex-end; margin-left: 2cqw; vertical-align: -.2cqw; }
-.d-status .bars i { width: .9cqw; background: #444; border-radius: 1px; display: block; }
-.d-status .bars i.on { background: var(--accent); }
 .d-temp {
   position: absolute; left: 50%; top: 24.2%;
-  transform: translate(-50%, -50%) scale(1);
-  font-size: 10.3cqw; font-weight: 600; letter-spacing: -.02em; white-space: nowrap;
-  transition: top 1s cubic-bezier(.6,0,.2,1), transform 1s cubic-bezier(.6,0,.2,1), opacity 1.2s ease, filter 1.2s ease;
+  transform: translate(-50%, -50%) scale(.667);
+  font-size: 15.5cqw; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; line-height: 1;
+  color: #B8BEC6;
+  transition: top .6s cubic-bezier(.6,0,.2,1), transform .6s cubic-bezier(.6,0,.2,1), color .6s ease, opacity 1.2s ease, filter 1.2s ease;
 }
 .d-temp small { font-size: .5em; vertical-align: .75em; margin-left: .05em; font-weight: 500; }
-.display.big .d-temp { top: 50%; transform: translate(-50%, -50%) scale(2); }
-.display.dissolve .d-temp { opacity: 0; filter: blur(2cqw); }
+.d-clock {
+  position: absolute; left: 50%; top: 60.3%; transform: translate(-50%, -50%) scale(1);
+  text-align: center; color: #B8BEC6; white-space: nowrap;
+  transition: top .6s cubic-bezier(.6,0,.2,1), transform .6s cubic-bezier(.6,0,.2,1), opacity 1.2s ease, filter 1.2s ease;
+}
+.d-clock .hm { font-size: 17cqw; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
+.d-clock .dt { font-size: 3.8cqw; color: #9AA3AD; margin-top: 1cqw; }
+.d-clock .sec { width: 26cqw; height: .7cqw; margin: 1.6cqw auto 0; background: #2A3038; border-radius: 1cqw; overflow: hidden; }
+.d-clock .sec i { display: block; height: 100%; width: 100%; background: #8A5A2C; transform-origin: left; animation: secs 60s linear infinite; }
+@keyframes secs { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.blinkc { animation: blinkc 1s steps(1) infinite; }
+@keyframes blinkc { 50% { opacity: 0; } }
 .d-row {
   position: absolute; top: 35.4%; left: 0; right: 0;
   display: flex; justify-content: center; gap: 5cqw; align-items: center;
   transform: translateY(-50%);
   font-size: 4.3cqw;
 }
-.d-hum { color: #6aa8ff; }
-.d-set {
-  border: .35cqw solid #FFA040; color: #FFA040; border-radius: 99px;
-  padding: .6cqw 3cqw; font-weight: 600; font-size: 3.9cqw;
-}
-.d-set.heat { background: #FFA040; color: #000; }
-.d-mid { position: absolute; top: 54.7%; left: 9%; right: 9%; height: 26%; transform: translateY(-50%); }
-.d-chart { position: absolute; inset: 0; }
-.d-chart svg { width: 100%; height: 100%; overflow: visible; }
-.d-chart path.line { fill: none; stroke: #FFA040; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-.d-chart path.fill { fill: url(#chartFill); stroke: none; }
-.d-chart line { stroke: #2a2a2a; stroke-width: .5; }
+.d-hum { color: #7FB8FF; display: inline-flex; align-items: center; gap: 1cqw; }
+.d-hum svg { width: 3.4cqw; height: 3.4cqw; }
+.d-set { background: #6B3A14; color: #FFB46A; border-radius: 99px; padding: .7cqw 3cqw; font-weight: 600; font-size: 3.9cqw; }
+.d-view { position: absolute; top: 54.7%; left: 9%; right: 9%; transform: translateY(-50%); transition: filter .4s; }
+.d-view svg { width: 100%; display: block; }
 .d-ad {
-  position: absolute; left: -9%; right: -9%; top: 50%; transform: translateY(-50%);
-  overflow: hidden; white-space: nowrap; height: 14cqw;
+  position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+  overflow: hidden; white-space: nowrap; height: 18cqw; opacity: 0;
 }
 .d-ad span {
-  position: absolute; left: 100%; top: 0; font-size: 10.3cqw; font-weight: 600; line-height: 14cqw; color: #fff;
+  position: absolute; left: 100%; top: 0; font-size: 13.7cqw; font-weight: 700; line-height: 18cqw; color: #FFA040;
 }
-.d-ad span.run { animation: marquee 6s linear forwards; }
-@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(calc(-100% - 120cqw)); } }
-.d-caption { position: absolute; top: 71.9%; left: 0; right: 0; text-align: center; font-size: 3.2cqw; color: #8a8f98; }
-.d-eye { position: absolute; top: 84.3%; left: 50%; transform: translate(-50%, -50%); width: 7cqw; color: #555; transition: color .3s; }
-.d-eye.lit { color: #FFA040; }
-.d-gear { position: absolute; top: 92.5%; left: 50%; transform: translate(-50%, -50%); width: 5cqw; color: #666; }
-.display.big .d-ui, .display.off .d-ui, .display.dissolve .d-ui { opacity: 0; }
-.d-ui { transition: opacity .7s ease; }
-.display.off .d-temp { opacity: 0; }
-.display.off .d-arc, .display.big .d-arc, .display.dissolve .d-arc { opacity: 0; }
-.d-arc { transition: opacity .5s; }
-.display .is-hidden { opacity: 0; }
+.d-ad span.run { animation: marquee var(--dur, 6.5s) linear forwards; }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(calc(-100% - 100cqw)); } }
+.d-caption { position: absolute; top: 71.9%; left: 0; right: 0; text-align: center; font-size: 3.4cqw; color: #9AA3AD; }
+.d-eye { position: absolute; top: 84.3%; left: 50%; transform: translate(-50%, -50%); width: 7cqw; color: #23272E; transition: color 3s ease; }
+.d-eye.lit { color: #FFA040; transition: color .3s; }
+.d-gear { position: absolute; top: 92.5%; left: 50%; transform: translate(-50%, -50%); width: 5cqw; color: #6B7480; }
+.d-ui, .d-top { opacity: 0; transition: opacity .7s ease; }
+
+/* phases: off -> intro -> msg -> views -> outro -> dissolve */
+.display.off .d-temp, .display.off .d-clock { opacity: 0; transition: none; }
+.display.off .d-temp,
+.display.intro .d-temp, .display.outro .d-temp, .display.dissolve .d-temp {
+  top: 34.5%; transform: translate(-50%, -50%) scale(1); color: #FFA040;
+}
+.display.outro .d-temp { transition-duration: 1s; }
+.display.msg .d-clock, .display.views .d-clock { top: 73.6%; transform: translate(-50%, -50%) scale(.4); }
+.display.views .d-clock { opacity: 0; }
+.display.views .d-ui, .display.views .d-top { opacity: 1; }
+.display.views.noclock .d-top { opacity: 0; }
+.display.msg .d-ad { opacity: 1; }
+.display.dissolve .d-temp, .display.dissolve .d-clock { opacity: 0; filter: blur(2cqw); transition-duration: 1.5s; }
+.display.off .d-arc, .display.intro .d-arc, .display.outro .d-arc, .display.dissolve .d-arc { opacity: 0; }
+.display.cool .d-view { filter: saturate(.2) brightness(.75); transition: filter 9.6s linear; }
 .mock-legend {
-  margin-top: 18px; text-align: center; font-family: var(--mono); font-size: 13px; color: var(--muted); min-height: 1.5em;
+  margin-top: 18px; text-align: center; font-family: var(--mono); font-size: 13px; color: var(--muted); min-height: 3em;
+  max-width: var(--size, 440px); margin-left: auto; margin-right: auto;
 }
 .mock-legend b { color: var(--accent); font-weight: 600; }
 
+/* ---------- views (shared by the mini screens and the mock) ---------- */
+.vsvg text { font-family: Inter, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif; }
+.vsvg .big { font-size: 26px; font-weight: 700; fill: #fff; }
+.vsvg .clk { font-size: 38px; font-weight: 800; fill: #B8BEC6; letter-spacing: -1px; }
+.vsvg .s { font-size: 9px; fill: #9AA3AD; }
+.vsvg .m { font-size: 11px; font-weight: 600; fill: #fff; }
+.vsvg .draw { stroke-dasharray: 100; animation: draw .8s ease-out both; }
+@keyframes draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+.vsvg .pulse { transform-box: fill-box; transform-origin: center; animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { transform: scale(1); opacity: .9; } 50% { transform: scale(2.2); opacity: 0; } }
+.vsvg .blink { animation: blinkc 1s steps(1) infinite; }
+
+.vgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 20px; width: 100%; max-width: 540px; justify-self: end; }
+.vcell { margin: 0; text-align: center; min-width: 0; }
+.vcell figcaption { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 6px; }
+.vcell figcaption b { color: var(--accent); font-weight: 600; margin-right: 4px; }
+.vgrid.lang { max-width: 600px; gap: 14px 18px; }
+.vgrid.lang figcaption { font-size: 12.5px; line-height: 1.5; }
+.vgrid.lang figcaption b { margin: 0; font-size: 14px; }
+.mini {
+  width: 100%; aspect-ratio: 1; border-radius: 50%; background: #000; border: 3px solid #2a2c31;
+  position: relative; overflow: hidden; container-type: inline-size; color: #fff;
+}
+.mini .m-k { position: absolute; top: 9%; left: 0; right: 0; text-align: center; font-size: 6cqw; font-weight: 600; color: #B8BEC6; }
+.mini .m-t { position: absolute; top: 19%; left: 0; right: 0; text-align: center; font-size: 11cqw; font-weight: 600; color: #B8BEC6; line-height: 1.1; }
+.mini .v { position: absolute; left: 9%; right: 9%; top: 55%; transform: translateY(-50%); }
+.mini .v svg { width: 100%; display: block; }
+.mini .m-c { position: absolute; top: 74%; left: 0; right: 0; text-align: center; font-size: 6.4cqw; color: #9AA3AD; }
+.mini.noclock .m-k { display: none; }
+
 /* ---------- step / flow lists ---------- */
-.steps { counter-reset: s; display: grid; gap: 14px; }
+.steps { counter-reset: s; display: grid; gap: 12px; }
 .step { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; }
 .step::before {
   counter-increment: s; content: counter(s);
@@ -219,25 +270,16 @@ ul.clean li::before {
 .step p { color: var(--muted); margin: 2px 0 0; font-size: 16px; }
 .step b { color: var(--text); }
 
-/* tap cycle */
-.cycle { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
-.mini {
-  width: 132px; aspect-ratio: 1; border-radius: 50%; background: #000; border: 4px solid #2a2c31;
-  display: grid; place-items: center; text-align: center; color: #fff; font-size: 13px; position: relative; overflow: hidden;
-}
-.mini svg { width: 70%; height: 34%; }
-.mini .t { position: absolute; top: 16%; left: 0; right: 0; font-weight: 600; font-size: 18px; }
-.mini .c { position: absolute; bottom: 18%; left: 0; right: 0; color: #8a8f98; font-size: 11px; font-family: var(--mono); }
-.arrow { color: var(--accent); font-size: 22px; }
-
 /* ---------- tables ---------- */
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
 table { border-collapse: collapse; width: 100%; font-size: 16px; }
-th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th, td { text-align: left; padding: 11px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-size: 12px; font-family: var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 tr:last-child td { border-bottom: 0; }
 td.mono, td code { white-space: nowrap; }
-.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: 0; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.sm th, table.sm td { padding: 8px 12px; font-size: 14px; }
+table.sm th { font-size: 11px; }
 
 /* ---------- diagrams ---------- */
 .diagram { width: 100%; height: auto; display: block; }
@@ -278,14 +320,17 @@ pre .k { color: #FFA040; }
   color: var(--muted); cursor: pointer; font-size: 14px; display: grid; place-items: center;
 }
 .nav-btns button:hover { color: var(--accent); border-color: var(--accent); }
-.foot { position: absolute; left: max(16px, 6vw); bottom: 18px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
 
 /* ---------- responsive ---------- */
+@media (max-width: 1100px) {
+  .g4 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media (max-width: 960px) {
-  .hero, .split { grid-template-columns: 1fr; gap: 36px; }
+  .hero, .split, .split.wide-r, .split.wide-r2 { grid-template-columns: 1fr; gap: 36px; }
   .hero .device-col { justify-self: center; }
   .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .g3 { grid-template-columns: 1fr 1fr; }
+  .vgrid { justify-self: center; }
 }
 @media (max-width: 640px) {
   body { font-size: 16px; }
@@ -293,13 +338,15 @@ pre .k { color: #FFA040; }
   .slide { padding: 64px 16px 56px; min-height: auto; }
   .slide:first-child { min-height: 100dvh; }
   .g2, .g3, .g4 { grid-template-columns: 1fr; }
+  ul.cols { columns: 1; }
   .nav-btns { display: none; }
-  .mini { width: 104px; }
-  .foot { display: none; }
+  .vgrid { gap: 10px 12px; }
+  .vcell figcaption { font-size: 11px; }
+  th, td { padding: 9px 10px; font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .display *, .display { transition: none !important; animation: none !important; }
+  .display *, .display, .mini * { transition: none !important; animation: none !important; }
 }
 
 /* ---------- print: one slide per page ---------- */
@@ -310,30 +357,40 @@ pre .k { color: #FFA040; }
     --accent: #d06f0a; --accent-soft: rgba(208,111,10,.1); --shadow: none;
   }
   html { scroll-snap-type: none; }
-  body { font-size: 14px; }
+  body { font-size: 13px; }
   .slide {
     min-height: auto; height: auto; border: 0; padding: 0;
     break-after: page; page-break-after: always; break-inside: avoid;
     justify-content: flex-start;
   }
   .slide:last-child { break-after: auto; page-break-after: auto; }
-  .counter, .progress, .nav-btns, .hint, .foot { display: none !important; }
-  .device { --size: 320px; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .display, .mini, pre { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  h1 { font-size: 64px; }
-  h2 { font-size: 34px; margin-bottom: 16px; }
-  .card { break-inside: avoid; padding: 14px; }
+  .counter, .progress, .nav-btns, .hint, .mock-legend { display: none !important; }
+  .device { --size: 300px; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .display, .mini, pre, .d-set { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  h1 { font-size: 60px; }
+  h2 { font-size: 30px; margin-bottom: 12px; }
+  h3 { font-size: 15px; }
+  .card { break-inside: avoid; padding: 12px; }
+  .tight .card { padding: 10px 12px; }
+  .card p, .card li, .tight .card p, .step p { font-size: 12.5px; }
+  ul.clean li { padding: 3px 0 3px 22px; }
+  ul.clean li::before { top: 12px; }
   .hero, .split { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr) !important; gap: 28px !important; }
   .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
   .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
   .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-  .diagram { max-height: 150mm; }
+  .grid { gap: 10px; }
+  ul.cols { columns: 2 !important; }
+  .diagram { max-height: 140mm; }
   .diagram-scroll .diagram { min-width: 0 !important; }
-  .device { --size: 260px; }
-  .lead { font-size: 17px; }
-  th, td { padding: 6px 12px; font-size: 13px; }
-  pre { font-size: 12px; }
-  .steps { gap: 8px; }
+  .lead { font-size: 16px; }
+  th, td { padding: 5px 10px; font-size: 12px; }
+  table.sm th, table.sm td { padding: 4px 8px; font-size: 11px; }
+  pre { font-size: 11px; padding: 10px 14px; }
+  .steps { gap: 6px; }
+  .vgrid { max-width: 420px; gap: 6px 14px; }
+  .vcell figcaption { font-size: 10px; margin-top: 2px; }
+  .mini * { animation: none !important; }
 }
 </style>
 </head>
@@ -349,47 +406,38 @@ pre .k { color: #FFA040; }
     <div>
       <p class="kicker">Smart temperature sign &middot; round 1.75&Prime; AMOLED</p>
       <h1>Thermo<span>Sign</span></h1>
-      <p class="lead">A thermometer, a thermostat and a small digital sign in one round screen. It wakes when someone walks by, shows the temperature, plays a message and fades out on its own.</p>
+      <p class="lead">A thermometer, a thermostat, a clock and a small digital sign in one round screen. It wakes when someone walks by, shows the temperature and the time, plays a message, steps through nine views and fades out on its own.</p>
       <div class="meta">
         <span class="pill on">TuyaOpen</span><span class="pill">LVGL 9</span><span class="pill">FreeRTOS</span><span class="pill">C</span><span class="pill">Python server</span>
       </div>
-      <p class="hint">Navigate with <kbd>&larr;</kbd> <kbd>&rarr;</kbd> <kbd>Space</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd></p>
+      <p class="hint">Navigate with <kbd>&larr;</kbd> <kbd>&rarr;</kbd> <kbd>Space</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> <kbd>Home</kbd> <kbd>End</kbd></p>
     </div>
     <div class="device-col">
       <div class="device" aria-label="Animated mock of the ThermoSign display">
-        <div class="display off big" id="display">
+        <div class="display views" id="display">
           <svg class="d-arc" viewBox="0 0 100 100" aria-hidden="true">
-            <circle id="arc" cx="50" cy="50" r="48.6" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="0"/>
+            <circle id="arc" cx="50" cy="50" r="48.8" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="-40"/>
           </svg>
-          <div class="d-ui">
-            <div class="d-status"><span class="bars" id="bars"><i style="height:1.2cqw"></i><i style="height:1.8cqw"></i><i style="height:2.4cqw"></i><i style="height:3cqw"></i><i style="height:3.6cqw"></i></span></div>
-            <div class="d-row"><span class="d-hum">&#128167; 46%</span><span class="d-set heat" id="set">HEAT 21.5&deg;</span></div>
-          </div>
-          <div class="d-temp" id="temp">20.8<small>&deg;C</small></div>
-          <div class="d-mid">
-            <div class="d-ad" id="ad"><span id="adText">Fresh coffee 2 for 1 until noon</span></div>
-            <div class="d-chart layer d-ui is-hidden" id="chart">
-              <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
-                <defs>
-                  <linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0" stop-color="#FFA040" stop-opacity=".35"/>
-                    <stop offset="1" stop-color="#FFA040" stop-opacity="0"/>
-                  </linearGradient>
-                </defs>
-                <line x1="0" y1="10" x2="100" y2="10"/><line x1="0" y1="20" x2="100" y2="20"/><line x1="0" y1="30" x2="100" y2="30"/>
-                <path class="fill" id="chartFillPath" d=""/>
-                <path class="line" id="chartLine" d=""/>
-              </svg>
+          <div class="d-shift" id="shift">
+            <div class="d-top">14<span class="blinkc">:</span>27</div>
+            <div class="d-temp" id="temp">20.8<small>&deg;C</small></div>
+            <div class="d-clock" aria-hidden="true">
+              <div class="hm">14<span class="blinkc">:</span>27</div>
+              <div class="dt">Thursday, 17 Dec</div>
+              <div class="sec"><i style="animation-delay:-27s"></i></div>
             </div>
-          </div>
-          <div class="d-ui">
-            <div class="d-caption" id="caption">last hour &middot; 5 min</div>
-            <svg class="d-eye" id="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
-            <svg class="d-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+            <div class="d-ui">
+              <div class="d-row"><span class="d-hum"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5C9 7 6 10.4 6 14a6 6 0 0 0 12 0c0-3.6-3-7-6-11.5z" fill="currentColor"/></svg>46%</span><span class="d-set">HEAT 21.5&deg;</span></div>
+              <div class="d-view" id="view"></div>
+              <div class="d-caption" id="caption">last hour &middot; forecast</div>
+              <svg class="d-eye" id="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="d-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+            </div>
+            <div class="d-ad" id="ad"><span id="adText">Topla čokolada in štruklji 3,50 €</span></div>
           </div>
         </div>
       </div>
-      <p class="mock-legend" id="legend">&nbsp;</p>
+      <p class="mock-legend" id="legend"><b>views</b> &middot; temperature, thermostat, a view, countdown arc</p>
     </div>
   </div>
 </section>
@@ -403,20 +451,20 @@ pre .k { color: #FFA040; }
       <div class="card">
         <span class="num">01 &middot; thermometer</span>
         <h3>Shows the room</h3>
-        <p>Temperature and humidity from an SHT40 sensor, with a chart of the last hour or the last day. The data is logged and kept even when the network is down.</p>
+        <p>Temperature and humidity from an SHT40, charts of the last hour (with a 30-minute forecast) and the last day (with yesterday), the trend and today's min/max. Logged on the device even when the network is down.</p>
       </div>
       <div class="card">
         <span class="num">02 &middot; thermostat</span>
         <h3>Controls the room</h3>
-        <p>A setpoint you can change on the device or on the server, a heating signal, and an alarm with min/max limits that beeps and turns the banner red.</p>
+        <p>A setpoint you change on the device or on the server, a heating signal, and an alarm with min/max limits that beeps and shows a red banner.</p>
       </div>
       <div class="card">
         <span class="num">03 &middot; signage</span>
         <h3>Talks to people</h3>
-        <p>When someone walks by it wakes up and scrolls a message or an offer from the server. A shop, office or caf&eacute; gets a sign that is useful in its own right.</p>
+        <p>When someone walks by it wakes up and scrolls a message from the server. It counts visitors and reports every play, so the owner knows a message was really seen.</p>
       </div>
     </div>
-    <p class="lead" style="max-width:62ch;margin-top:30px">People look at a thermometer anyway. ThermoSign uses that moment to show a message, and the screen stays dark the rest of the time.</p>
+    <p class="lead" style="max-width:62ch;margin-top:30px">People look at a thermometer and a clock anyway. ThermoSign uses that moment to show a message, and the screen stays dark the rest of the time.</p>
   </div>
 </section>
 
@@ -425,15 +473,19 @@ pre .k { color: #FFA040; }
   <div class="inner">
     <p class="kicker">Features</p>
     <h2>What it does</h2>
-    <div class="grid g4">
-      <div class="card"><h3>Sensors</h3><p>SHT40 temperature and humidity. DHT11 as a fallback. If no sensor is connected it shows demo data.</p></div>
-      <div class="card"><h3>Motion wake</h3><p>An HC-SR501 PIR wakes the screen. An eye icon glows orange with motion and fades towards black as it stops.</p></div>
-      <div class="card"><h3>Wake-up show</h3><p>The temperature appears big, shrinks to the top, a message scrolls across, then the chart appears.</p></div>
-      <div class="card"><h3>Charts</h3><p>The last hour in 5-minute steps, or 24 hours in 1-hour steps. Tap to switch.</p></div>
-      <div class="card"><h3>Thermostat</h3><p>Setpoint with simulated heating. The button turns orange and reads <code>HEAT</code> while the room is below the setpoint.</p></div>
-      <div class="card"><h3>Alarm</h3><p>Min/max limits. A red banner and speaker beeps; tap once to mute.</p></div>
-      <div class="card"><h3>Offline log</h3><p>48 h of hourly averages kept in flash and sent later. The 24 h chart survives a reboot.</p></div>
-      <div class="card"><h3>Server</h3><p>A dashboard per device, a message list, settings sync and a small JSON API.</p></div>
+    <div class="grid g4 tight">
+      <div class="card"><h3>Sensors</h3><p>SHT40 temperature and humidity on I&#178;C. DHT11 as a fallback. Without a sensor it shows demo data.</p></div>
+      <div class="card"><h3>Motion wake</h3><p>An HC-SR501 PIR wakes the screen. The eye icon glows orange with motion and fades to near black without.</p></div>
+      <div class="card"><h3>Wake-up show</h3><p>Orange temperature with a bold clock, then a scrolling message, then the views. Fades out 15 s after the last touch.</p></div>
+      <div class="card"><h3>Nine views</h3><p>Clock, 1 h and 24 h charts, trend, today, visitors, outside weather, sun and moon. Icons are drawn in code, no image files.</p></div>
+      <div class="card"><h3>Visitors</h3><p>Counted from the PIR per day, week and month, stored and sent to the server. Can be hidden. Optional two-tone chime for each new visitor.</p></div>
+      <div class="card"><h3>Clock</h3><p>Server time kept in the on-board PCF85063 RTC. Time zone, EU summer time and a manual time in the settings.</p></div>
+      <div class="card"><h3>Sun &amp; moon</h3><p>Sunrise, sunset and moon phase computed on the device (NOAA sunrise equation, synodic month), so they work offline.</p></div>
+      <div class="card"><h3>Thermostat &amp; alarm</h3><p>Simulated heating with a <code>HEAT</code> chip (can be hidden). Alarm below/above limits with a red banner and beeps.</p></div>
+      <div class="card"><h3>Wi-Fi on the device</h3><p>Scan list and on-screen keyboard. The password never leaves the device; it falls back to the built-in network.</p></div>
+      <div class="card"><h3>Three languages</h3><p>English, Slovenščina and 中文 on every screen. Messages and network names can use <span class="sl">č š ž ć đ €</span> and Chinese.</p></div>
+      <div class="card"><h3>Burn-in protection</h3><p>The whole picture moves a few pixels on every wake-up and every 2 minutes. Off means fully black.</p></div>
+      <div class="card"><h3>Offline log</h3><p>48 h of hourly averages in flash, delivered later. One CSV file per day on a microSD card when one is inserted.</p></div>
     </div>
   </div>
 </section>
@@ -445,31 +497,171 @@ pre .k { color: #FFA040; }
       <p class="kicker">Screen behaviour</p>
       <h2>Wakes, plays the show, fades</h2>
       <div class="steps">
-        <div class="step"><div><b>Wake</b><p>Motion, a touch or the button turns the screen on. The temperature appears at 2&times; size in the middle.</p></div></div>
-        <div class="step"><div><b>Intro</b><p>The temperature shrinks to the top, a message from the server scrolls across in large text, then the chart appears.</p></div></div>
-        <div class="step"><div><b>Countdown</b><p>A thin grey arc along the round edge runs down and darkens over 15 s after the last interaction.</p></div></div>
-        <div class="step"><div><b>Fade</b><p>The temperature grows back to the middle, stays for 2 s and dissolves.</p></div></div>
-        <div class="step"><div><b>Heartbeat</b><p>The motion sensor is ignored while the screen is on and is armed again when the fade starts. Motion during the fade brings the screen back.</p></div></div>
+        <div class="step"><div><b>Wake</b><p>Motion or a touch turns the screen on. The temperature appears in orange at 1.5&times; size, centred with the bold clock under it (time with a blinking colon, date, seconds line).</p></div></div>
+        <div class="step"><div><b>Message</b><p>The temperature shrinks to the top and turns grey. The clock moves under the message and becomes small and grey. A message from the server scrolls across in 64&nbsp;px orange letters.</p></div></div>
+        <div class="step"><div><b>Views</b><p>When the message ends the clock dims away and the views come in below the temperature, about 3.75&nbsp;s each.</p></div></div>
+        <div class="step"><div><b>Fade</b><p>15 s after the last touch the temperature grows back to the middle with the bold clock under it, holds for 2&nbsp;s and dissolves to black.</p></div></div>
+        <div class="step"><div><b>Heartbeat</b><p>Motion during the fade brings everything back.</p></div></div>
       </div>
     </div>
-    <div>
-      <div class="card">
-        <span class="num">Tap the chart to cycle</span>
-        <div class="cycle">
-          <div class="mini"><span class="t">20.8&deg;</span><svg viewBox="0 0 100 40" preserveAspectRatio="none"><path d="M0 28 L12 26 L24 27 L36 22 L48 20 L60 21 L72 16 L84 14 L100 12" fill="none" stroke="#FFA040" stroke-width="2.5"/></svg><span class="c">1 h &middot; 5 min</span></div>
-          <span class="arrow">&rarr;</span>
-          <div class="mini"><span class="t">20.8&deg;</span><svg viewBox="0 0 100 40" preserveAspectRatio="none"><path d="M0 30 L8 31 L16 32 L24 30 L32 24 L40 16 L48 12 L56 10 L64 11 L72 14 L80 20 L88 26 L100 28" fill="none" stroke="#FFA040" stroke-width="2.5"/></svg><span class="c">24 h &middot; 1 h</span></div>
-          <span class="arrow">&rarr;</span>
-          <div class="mini"><span class="t">20.8&deg;</span><span style="font-weight:600;font-size:15px;padding:0 10px">Weekend sale &minus;30%</span><span class="c">random ad</span></div>
-          <span class="arrow">&#8635;</span>
-        </div>
-        <p style="margin-top:16px">1 h &rarr; 24 h &rarr; a random message from the server &rarr; back to 1 h. Every tap on the background also sends the current reading to the log server.</p>
-      </div>
+    <div class="card">
+      <span class="num">The edge arc</span>
+      <svg viewBox="0 0 220 120" style="width:100%;max-width:340px;display:block;margin:6px auto 10px" role="img" aria-label="The edge arc fills counter-clockwise while a message plays, then counts down to the fade and darkens">
+        <circle cx="55" cy="60" r="48" fill="#000"/>
+        <circle cx="55" cy="60" r="45" fill="none" stroke="#9AA3AD" stroke-width="2.5" stroke-linecap="round" pathLength="100" stroke-dasharray="62 100" transform="matrix(0 -1 -1 0 115 115)"/>
+        <text x="55" y="64" text-anchor="middle" style="font:600 10px Inter,sans-serif;fill:#FFA040">message&hellip;</text>
+        <circle cx="165" cy="60" r="48" fill="#000"/>
+        <circle cx="165" cy="60" r="45" fill="none" stroke="#4A515B" stroke-width="2.5" stroke-linecap="round" pathLength="100" stroke-dasharray="0 58 42 100" transform="matrix(0 -1 -1 0 225 225)"/>
+        <text x="165" y="64" text-anchor="middle" style="font:600 10px Inter,sans-serif;fill:#B8BEC6">countdown</text>
+      </svg>
+      <p>A thin grey arc along the round edge fills counter-clockwise while a message plays, then counts down to the fade from the same side, darkening as it goes.</p>
+      <ul class="clean" style="margin-top:6px">
+        <li>A tap goes to the next view. After a full round a tap plays a message.</li>
+        <li>Four views per wake-up. The next wake-up continues where the last one stopped. Views without data are skipped.</li>
+        <li>A small clock sits at the top, hidden while the big clock or a status is shown.</li>
+      </ul>
     </div>
   </div>
 </section>
 
-<!-- 5. Thermostat & alarm -->
+<!-- 5. Nine views -->
+<section class="slide" id="views" aria-label="The nine views">
+  <div class="inner split wide-r">
+    <div>
+      <p class="kicker">Views</p>
+      <h2>Nine views under the temperature</h2>
+      <ul class="clean">
+        <li><b>1 h chart</b> with a 30-minute forecast. It draws itself, the latest point pulses, a dashed line marks the thermostat and a green band lies between the alarm limits. The colours cool down with the countdown.</li>
+        <li><b>24 h chart</b> with yesterday's curve behind it.</li>
+        <li><b>Today</b>: a comfort face, min/max with their times, heating time.</li>
+        <li><b>Outside</b>: weather icon, temperature, wind speed and direction, inside temperature.</li>
+        <li><b>Sun</b> at its current position over the horizon; <b>moon</b> drawn in its phase.</li>
+      </ul>
+      <p class="muted" style="font-size:15px;margin-top:12px">All icons are drawn with vector primitives on an LVGL canvas. No image files.</p>
+    </div>
+    <div class="vgrid">
+      <figure class="vcell"><div class="mini noclock"><span class="m-t">20.8&deg;</span><div class="v"><svg class="vsvg" viewBox="0 0 200 64" aria-hidden="true">
+        <text x="100" y="36" text-anchor="middle" class="clk">14<tspan class="blink">:</tspan>27</text>
+        <text x="100" y="50" text-anchor="middle" class="s">Thursday, 17 Dec</text>
+        <rect x="70" y="56" width="60" height="2" rx="1" fill="#2A3038"/><rect x="70" y="56" width="27" height="2" rx="1" fill="#8A5A2C"/>
+      </svg></div><span class="m-c">time</span></div><figcaption><b>1</b>clock</figcaption></figure>
+
+      <figure class="vcell"><div class="mini"><span class="m-k">14:27</span><span class="m-t">20.8&deg;</span><div class="v"><svg class="vsvg" viewBox="0 0 200 64" aria-hidden="true">
+        <rect x="2" y="1" width="196" height="62" rx="7" fill="#101418"/>
+        <rect x="2" y="12" width="196" height="38" fill="#3DDC84" opacity=".13"/>
+        <line x1="6" x2="194" y1="22" y2="22" stroke="#FFA040" stroke-width="1" stroke-dasharray="3 3" opacity=".7"/>
+        <path class="draw" pathLength="100" d="M10 46 L23 44 L36 44 L48 41 L61 42 L74 39 L87 37 L99 37 L112 35 L125 33 L137 34 L150 31" fill="none" stroke="#FFA040" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+        <path d="M150 31 L170 29 L190 28" fill="none" stroke="#8A5A2C" stroke-width="2" stroke-dasharray="3 3"/>
+        <circle class="pulse" cx="150" cy="31" r="3.5" fill="#FFA040"/><circle cx="150" cy="31" r="3" fill="#FFA040"/>
+      </svg></div><span class="m-c">last hour &middot; forecast</span></div><figcaption><b>2</b>1 h chart</figcaption></figure>
+
+      <figure class="vcell"><div class="mini"><span class="m-k">14:27</span><span class="m-t">20.8&deg;</span><div class="v"><svg class="vsvg" viewBox="0 0 200 64" aria-hidden="true">
+        <rect x="2" y="1" width="196" height="62" rx="7" fill="#101418"/>
+        <rect x="2" y="12" width="196" height="38" fill="#3DDC84" opacity=".13"/>
+        <line x1="6" x2="194" y1="22" y2="22" stroke="#FFA040" stroke-width="1" stroke-dasharray="3 3" opacity=".7"/>
+        <path d="M10 47 L28 48 L46 46 L64 41 L82 34 L100 27 L118 25 L136 26 L154 31 L172 36 L190 38" fill="none" stroke="#3A414B" stroke-width="2.2" stroke-linejoin="round"/>
+        <path class="draw" pathLength="100" d="M10 44 L28 46 L46 44 L64 40 L82 32 L100 24 L118 21 L136 22 L154 27 L172 31 L190 30" fill="none" stroke="#FFA040" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+        <circle class="pulse" cx="190" cy="30" r="3.5" fill="#FFA040"/><circle cx="190" cy="30" r="3" fill="#FFA040"/>
+      </svg></div><span class="m-c">24 h &middot; yesterday</span></div><figcaption><b>3</b>24 h chart</figcaption></figure>
+
+      <figure class="vcell"><div class="mini"><span class="m-k">14:27</span><span class="m-t">20.8&deg;</span><div class="v"><svg class="vsvg" viewBox="0 0 200 64" aria-hidden="true">
+        <text x="100" y="32" text-anchor="middle" style="font-size:25px;font-weight:700;fill:#FFA040">&uarr; +0.4 &deg;C/h</text>
+        <text x="100" y="52" text-anchor="middle" style="font-size:11px;fill:#9AA3AD">in 30 min ~21.0 &deg;C</text>
+      </svg></div><span class="m-c">trend</span></div><figcaption><b>4</b>trend</figcaption></figure>
+
+      <figure class="vcell"><div class="mini"><span class="m-k">14:27</span><span class="m-t">20.8&deg;</span><div class="v"><svg class="vsvg" viewBox="0 0 200 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="17" fill="none" stroke="#3DDC84" stroke-width="3"/>
+        <circle cx="26" cy="28" r="2.2" fill="#3DDC84"/><circle cx="38" cy="28" r="2.2" fill="#3DDC84"/>
+        <path d="M24 37 Q32 44 40 37" fill="none" stroke="#3DDC84" stroke-width="2.6" stroke-linecap="round"/>
+        <text x="62" y="16" style="font-size:12px;font-weight:600;fill:#3DDC84">Comfortable</text>
+        <text x="62" y="31" style="font-size:10.5px;fill:#7FB8FF">low 19.6&deg; at 06:40</text>
+        <text x="62" y="45" style="font-size:10.5px;fill:#FFA040">high 21.3&deg; at 13:10</text>
+        <text x="62" y="59" class="s">today &#8195;heating 2 h 15 min</text>
+      </svg></div><span class="m-c">today</span></div><figcaption><b>5</b>today</figcaption></figure>
+
+      <figure class="vcell"><div class="mini"><span class="m-k">14:27</span><span class="m-t">20.8&deg;</span><div class="v"><svg class="vsvg" viewBox="0 0 200 64" aria-hidden="true">
+        <circle cx="32" cy="21" r="8" fill="#B8BEC6"/><path d="M16 52 a16 16 0 0 1 32 0 z" fill="#B8BEC6"/>
+        <text x="58" y="34" style="font-size:30px;font-weight:700;fill:#fff">37</text>
+        <text x="98" y="33" style="font-size:11px;fill:#B8BEC6">visitors today</text>
+        <text x="58" y="54" class="s">week 212 &#8195;|&#8195; month 905</text>
+      </svg></div><span class="m-c">visitors</span></div><figcaption><b>6</b>visitors</figcaption></figure>
+
+      <figure class="vcell"><div class="mini"><span class="m-k">14:27</span><span class="m-t">20.8&deg;</span><div class="v"><svg class="vsvg" viewBox="0 0 200 64" aria-hidden="true">
+        <g stroke="#FFA040" stroke-width="2.2" stroke-linecap="round"><line x1="24" y1="8" x2="24" y2="12"/><line x1="12" y1="20" x2="8" y2="20"/><line x1="15.5" y1="11.5" x2="12.7" y2="8.7"/><line x1="32.5" y1="11.5" x2="35.3" y2="8.7"/></g>
+        <circle cx="24" cy="22" r="8" fill="#FFC24A"/>
+        <circle cx="25" cy="38" r="9" fill="#C9D1DB"/><circle cx="37" cy="33" r="11" fill="#C9D1DB"/><circle cx="48" cy="39" r="8" fill="#C9D1DB"/><rect x="20" y="38" width="34" height="9" rx="4.5" fill="#C9D1DB"/>
+        <text x="64" y="34" style="font-size:24px;font-weight:700;fill:#fff">4.2&deg;</text>
+        <text x="65" y="50" class="s">Partly cloudy</text>
+        <text x="132" y="28" class="s">wind 12 km/h NE</text>
+        <text x="132" y="45" style="font-size:9px;fill:#FFA040">inside 20.8 &deg;C</text>
+      </svg></div><span class="m-c">outside &middot; Ljubljana</span></div><figcaption><b>7</b>weather</figcaption></figure>
+
+      <figure class="vcell"><div class="mini"><span class="m-k">14:27</span><span class="m-t">20.8&deg;</span><div class="v"><svg class="vsvg" viewBox="0 0 200 64" aria-hidden="true">
+        <line x1="22" y1="48" x2="178" y2="48" stroke="#3A414B" stroke-width="1.5"/>
+        <path d="M40 48 A60 38 0 0 1 160 48" fill="none" stroke="#3A414B" stroke-width="1.5" stroke-dasharray="3 3"/>
+        <path d="M40 48 A60 38 0 0 1 146.9 24.2" fill="none" stroke="#8A5A2C" stroke-width="2"/>
+        <circle cx="146.9" cy="24.2" r="7" fill="#FFC24A"/>
+        <text x="40" y="60" text-anchor="middle" class="s">&uarr; 07:38</text>
+        <text x="160" y="60" text-anchor="middle" class="s">&darr; 16:19</text>
+        <text x="100" y="40" text-anchor="middle" style="font-size:9.5px;fill:#B8BEC6">sunset in 1 h 52 min</text>
+      </svg></div><span class="m-c">sun</span></div><figcaption><b>8</b>sun</figcaption></figure>
+
+      <figure class="vcell"><div class="mini"><span class="m-k">14:27</span><span class="m-t">20.8&deg;</span><div class="v"><svg class="vsvg" viewBox="0 0 200 64" aria-hidden="true">
+        <circle cx="38" cy="32" r="20" fill="#22262C"/>
+        <path d="M38 12 A20 20 0 0 1 38 52 A11 20 0 0 1 38 12 Z" fill="#EDE6CF"/>
+        <text x="70" y="28" style="font-size:14px;font-weight:600;fill:#fff">Waxing gibbous</text>
+        <text x="70" y="46" class="s" style="font-size:10px">78 % lit &middot; full moon in 4 days</text>
+      </svg></div><span class="m-c">moon</span></div><figcaption><b>9</b>moon</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<!-- 6. Languages -->
+<section class="slide" id="languages" aria-label="Languages">
+  <div class="inner split wide-r2">
+    <div>
+      <p class="kicker">Languages</p>
+      <h2>English, Slovenščina, 中文</h2>
+      <ul class="clean">
+        <li>Chosen in <b>Settings &rarr; Language</b> on the device, or per device on the server dashboard. Synced like the other settings.</li>
+        <li>Everything on screen is translated: views, menus, the date line, weather text and moon phases.</li>
+        <li>Fonts chain accented letters (Montserrat) &rarr; Chinese (Noto Sans SC, OFL) &rarr; LVGL's Montserrat.</li>
+        <li>Scrolling messages can be Chinese too, using the characters listed in <code>tools/cjk_ads.txt</code>.</li>
+      </ul>
+      <div style="margin-top:18px">
+        <span class="pill on">Welcome To Mu</span><span class="pill on">Dobrodošli v Mu</span><span class="pill on">欢迎光临</span>
+      </div>
+    </div>
+    <div class="vgrid lang">
+      <figure class="vcell"><div class="mini"><span class="m-k">14:27</span><span class="m-t">20.8&deg;</span><div class="v"><svg class="vsvg" viewBox="0 0 200 64" aria-hidden="true">
+        <g stroke="#FFA040" stroke-width="2.2" stroke-linecap="round"><line x1="24" y1="8" x2="24" y2="12"/><line x1="12" y1="20" x2="8" y2="20"/><line x1="15.5" y1="11.5" x2="12.7" y2="8.7"/><line x1="32.5" y1="11.5" x2="35.3" y2="8.7"/></g>
+        <circle cx="24" cy="22" r="8" fill="#FFC24A"/>
+        <circle cx="25" cy="38" r="9" fill="#C9D1DB"/><circle cx="37" cy="33" r="11" fill="#C9D1DB"/><circle cx="48" cy="39" r="8" fill="#C9D1DB"/><rect x="20" y="38" width="34" height="9" rx="4.5" fill="#C9D1DB"/>
+        <text x="64" y="27" style="font-size:24px;font-weight:700;fill:#fff">4.2&deg;</text>
+        <text x="65" y="45" style="font-size:13px;font-weight:600;fill:#B8BEC6">Partly cloudy</text>
+        <text x="65" y="61" style="font-size:11.5px;fill:#9AA3AD">wind 12 km/h NE</text>
+      </svg></div><span class="m-c">outside &middot; Ljubljana</span></div><figcaption><b>English</b><br>Thursday, 17 Dec</figcaption></figure>
+      <figure class="vcell"><div class="mini"><span class="m-k">14:27</span><span class="m-t">20.8&deg;</span><div class="v"><svg class="vsvg" viewBox="0 0 200 64" aria-hidden="true">
+        <g stroke="#FFA040" stroke-width="2.2" stroke-linecap="round"><line x1="24" y1="8" x2="24" y2="12"/><line x1="12" y1="20" x2="8" y2="20"/><line x1="15.5" y1="11.5" x2="12.7" y2="8.7"/><line x1="32.5" y1="11.5" x2="35.3" y2="8.7"/></g>
+        <circle cx="24" cy="22" r="8" fill="#FFC24A"/>
+        <circle cx="25" cy="38" r="9" fill="#C9D1DB"/><circle cx="37" cy="33" r="11" fill="#C9D1DB"/><circle cx="48" cy="39" r="8" fill="#C9D1DB"/><rect x="20" y="38" width="34" height="9" rx="4.5" fill="#C9D1DB"/>
+        <text x="64" y="27" style="font-size:24px;font-weight:700;fill:#fff">4.2&deg;</text>
+        <text x="65" y="45" style="font-size:13px;font-weight:600;fill:#B8BEC6">Delno oblačno</text>
+        <text x="65" y="61" style="font-size:11.5px;fill:#9AA3AD">veter 12 km/h NE</text>
+      </svg></div><span class="m-c">zunaj &middot; Ljubljana</span></div><figcaption><b>Slovenščina</b><br>četrtek, 17. dec</figcaption></figure>
+      <figure class="vcell"><div class="mini"><span class="m-k">14:27</span><span class="m-t">20.8&deg;</span><div class="v"><svg class="vsvg" viewBox="0 0 200 64" aria-hidden="true">
+        <g stroke="#FFA040" stroke-width="2.2" stroke-linecap="round"><line x1="24" y1="8" x2="24" y2="12"/><line x1="12" y1="20" x2="8" y2="20"/><line x1="15.5" y1="11.5" x2="12.7" y2="8.7"/><line x1="32.5" y1="11.5" x2="35.3" y2="8.7"/></g>
+        <circle cx="24" cy="22" r="8" fill="#FFC24A"/>
+        <circle cx="25" cy="38" r="9" fill="#C9D1DB"/><circle cx="37" cy="33" r="11" fill="#C9D1DB"/><circle cx="48" cy="39" r="8" fill="#C9D1DB"/><rect x="20" y="38" width="34" height="9" rx="4.5" fill="#C9D1DB"/>
+        <text x="64" y="27" style="font-size:24px;font-weight:700;fill:#fff">4.2&deg;</text>
+        <text x="65" y="45" style="font-size:13px;font-weight:600;fill:#B8BEC6">多云</text>
+        <text x="65" y="61" style="font-size:11.5px;fill:#9AA3AD">风 12 km/h NE</text>
+      </svg></div><span class="m-c">室外 &middot; Ljubljana</span></div><figcaption><b>中文</b><br>12月17日 星期四</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<!-- 7. Thermostat & alarm -->
 <section class="slide" id="thermostat" aria-label="Thermostat and alarm">
   <div class="inner">
     <p class="kicker">Thermostat &amp; alarm</p>
@@ -479,18 +671,18 @@ pre .k { color: #FFA040; }
         <h3>Thermostat</h3>
         <ul class="clean">
           <li>Setpoint 5&ndash;35 &deg;C in 0.5&deg; steps, default 21.5 &deg;C.</li>
-          <li>Simulated heating: <code>HEAT</code> while the temperature is below the setpoint.</li>
-          <li>Change it on the device (settings, PIN) or on the server dashboard. The latest change wins.</li>
-          <li>Heating state is sent with every reading, ready to drive a real relay later.</li>
+          <li>Simulated heating: the <code>HEAT</code> chip lights up while the room is below the setpoint (with a little hysteresis). The chip can be hidden.</li>
+          <li>Change it in the settings on the device (PIN) or on the server dashboard. The latest change wins.</li>
+          <li>Heating state and today's heating time are sent with the readings, ready to drive a real relay later.</li>
         </ul>
       </div>
       <div class="card">
         <h3>Alarm</h3>
         <ul class="clean">
-          <li>Optional <b>below</b> and <b>above</b> limits (&minus;20&hellip;60 &deg;C).</li>
+          <li>Optional <b>below</b> and <b>above</b> limits, shown as a green band on the 1 h chart.</li>
           <li>Outside the limits: a red banner, 3 short beeps every ~2 s on the board speaker, and the screen stays on.</li>
           <li>The first tap mutes the beeps. Alarm start and clear are reported as <code>alarm_low</code> / <code>alarm_high</code> / <code>alarm_clear</code>.</li>
-          <li>The beep is a 2 kHz tone generated in code, so no audio files are needed.</li>
+          <li>Beeps and the visitor chime are synthesised in code, so no audio files are needed.</li>
         </ul>
       </div>
     </div>
@@ -498,33 +690,45 @@ pre .k { color: #FFA040; }
       <rect x="20" y="44" width="960" height="18" rx="9" fill="var(--line)"/>
       <rect x="20" y="44" width="250" height="18" rx="9" fill="var(--blue)" opacity=".55"/>
       <rect x="720" y="44" width="260" height="18" rx="9" fill="var(--red)" opacity=".55"/>
+      <rect x="270" y="44" width="450" height="18" fill="var(--green)" opacity=".25"/>
       <rect x="270" y="44" width="230" height="18" fill="var(--accent)" opacity=".45"/>
       <line x1="270" y1="30" x2="270" y2="76" stroke="var(--blue)" stroke-width="2"/>
-      <line x1="500" y1="26" x2="500" y2="80" stroke="var(--accent)" stroke-width="3"/>
+      <line x1="500" y1="26" x2="500" y2="80" stroke="var(--accent)" stroke-width="3" stroke-dasharray="5 4"/>
       <line x1="720" y1="30" x2="720" y2="76" stroke="var(--red)" stroke-width="2"/>
       <text x="145" y="100" text-anchor="middle" class="sub">alarm (below 16&deg;)</text>
       <text x="385" y="100" text-anchor="middle" class="sub">HEAT on</text>
       <text x="500" y="18" text-anchor="middle" style="font-size:14px;font-weight:700;fill:var(--accent)">setpoint 21.5&deg;</text>
-      <text x="610" y="100" text-anchor="middle" class="sub">comfortable</text>
+      <text x="610" y="100" text-anchor="middle" class="sub">green band &middot; comfortable</text>
       <text x="850" y="100" text-anchor="middle" class="sub">alarm (above 28&deg;)</text>
     </svg>
   </div>
 </section>
 
-<!-- 6. Settings & sync -->
+<!-- 8. Settings & sync -->
 <section class="slide" id="settings" aria-label="Settings and sync">
   <div class="inner split">
     <div>
       <p class="kicker">Settings &amp; sync</p>
       <h2>PIN-protected settings, synced per device</h2>
-      <p class="muted">Tap the gear icon and enter the PIN (default <code>0000</code>) to open:</p>
-      <ul class="clean">
+      <p class="muted" style="font-size:16px">Tap the gear icon and enter the PIN (default <code>0000</code>):</p>
+      <ul class="clean cols" style="font-size:16px">
         <li>Thermostat setpoint</li>
         <li>Alarm below / above</li>
-        <li>Three server IPs: <b>log</b>, <b>messages</b>, <b>thermostat</b></li>
-        <li>Change PIN</li>
+        <li>Server IPs: <b>log</b>, <b>messages</b>, <b>thermostat</b></li>
+        <li>Time, time zone, summer time</li>
+        <li>Visitors shown / hidden</li>
+        <li>Visitor sound</li>
+        <li><code>HEAT</code> chip, humidity</li>
+        <li>Location (set on the server)</li>
+        <li>Wi-Fi</li>
+        <li>Language</li>
+        <li>PIN</li>
       </ul>
-      <p class="muted" style="margin-top:14px;font-size:16px">Settings are kept in flash and synced with the thermostat server using the device ID. Each setting has a revision number and the latest change wins. Server IPs belong to the device: the server keeps a backup but never pushes them back, so a wrong address can't lock the device out.</p>
+      <div class="card" style="margin-top:14px;padding:14px 18px">
+        <h3>Wi-Fi on the device</h3>
+        <p style="margin:0">Pick a network from the scan list and type the password on an on-screen keyboard. The password never leaves the device. If the chosen network fails, it falls back to the built-in network.</p>
+      </div>
+      <p class="muted" style="font-size:15px;margin-top:12px">Settings live in flash and sync with the thermostat server by device ID. Each change has a revision number and the latest change wins. Device-owned keys (server IPs, time zone, summer time, network name) are only backed up on the server and never pushed back.</p>
     </div>
     <div class="card" style="padding:16px">
       <svg class="diagram" viewBox="0 0 460 430" role="img" aria-label="Sequence diagram of settings sync between device and thermostat server">
@@ -552,7 +756,7 @@ pre .k { color: #FFA040; }
         <text x="230" y="228" text-anchor="middle" class="lbl">GET /api/config?id=&hellip;</text>
         <line class="edge acc" x1="368" y1="268" x2="94" y2="268" marker-end="url(#aha)"/>
         <text x="230" y="260" text-anchor="middle" class="lbl">{rev: 9, settings}</text>
-        <text x="20" y="294" class="sub">higher rev &rarr; adopted (IPs kept local)</text>
+        <text x="20" y="294" class="sub">higher rev &rarr; adopted (device-owned keys kept)</text>
 
         <rect x="20" y="320" width="420" height="92" rx="10" fill="var(--accent-soft)"/>
         <text x="36" y="346" style="font-size:13px;font-weight:600">Edge cases</text>
@@ -564,12 +768,12 @@ pre .k { color: #FFA040; }
   </div>
 </section>
 
-<!-- 7. Architecture -->
+<!-- 9. Architecture -->
 <section class="slide" id="architecture" aria-label="Architecture">
   <div class="inner">
     <p class="kicker">Architecture</p>
     <h2>From sensor to dashboard</h2>
-    <div class="diagram-scroll"><svg class="diagram" viewBox="0 0 1100 440" role="img" aria-label="Architecture: sensors feed the T5 board, which talks over Wi-Fi to log, message and thermostat server roles, which feed a web dashboard">
+    <div class="diagram-scroll"><svg class="diagram" viewBox="0 0 1100 440" role="img" aria-label="Architecture: sensors feed the T5 board, which talks over Wi-Fi to log, message and thermostat server roles; the thermostat role gets weather from Open-Meteo; a web dashboard shows everything">
       <defs>
         <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--muted)"/></marker>
         <marker id="a2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker>
@@ -578,71 +782,88 @@ pre .k { color: #FFA040; }
       <text x="20" y="30" class="lbl">SENSORS</text>
       <rect class="box" x="20" y="48" width="190" height="64" rx="12"/>
       <text x="38" y="76" style="font-weight:700;font-size:15px">SHT40</text>
-      <text x="38" y="96" class="sub">temp + humidity, I&#178;C</text>
+      <text x="38" y="96" class="sub">temp + humidity, I&#178;C1</text>
       <rect class="box" x="20" y="128" width="190" height="64" rx="12"/>
       <text x="38" y="156" style="font-weight:700;font-size:15px">DHT11</text>
       <text x="38" y="176" class="sub">fallback, 1-wire</text>
       <rect class="box" x="20" y="208" width="190" height="64" rx="12"/>
       <text x="38" y="236" style="font-weight:700;font-size:15px">HC-SR501</text>
       <text x="38" y="256" class="sub">PIR motion, GPIO</text>
+      <rect class="box" x="20" y="288" width="190" height="64" rx="12"/>
+      <text x="38" y="316" style="font-weight:700;font-size:15px">microSD</text>
+      <text x="38" y="336" class="sub">CSV log, optional</text>
 
-      <path class="edge" d="M210 80 H250 V160 H282" marker-end="url(#a2)"/>
-      <path class="edge" d="M210 160 H282" marker-end="url(#a2)"/>
-      <path class="edge" d="M210 240 H250 V160" />
+      <path class="edge" d="M210 80 H250 V200 H282" marker-end="url(#a2)"/>
+      <path class="edge" d="M210 160 H250"/>
+      <path class="edge" d="M210 240 H250"/>
+      <path class="edge" d="M210 320 H250 V200"/>
 
       <!-- board -->
-      <rect class="box hl" x="286" y="40" width="300" height="300" rx="16"/>
-      <text x="306" y="70" style="font-weight:800;font-size:17px">T5 board</text>
-      <text x="306" y="90" class="sub">Waveshare T5-E1 &middot; BK7258</text>
-      <g>
-        <rect x="306" y="108" width="260" height="34" rx="8" fill="var(--accent-soft)"/>
-        <text x="320" y="130" style="font-size:13.5px">LVGL UI &middot; 466&times;466 AMOLED + touch</text>
-        <rect x="306" y="150" width="260" height="34" rx="8" fill="var(--accent-soft)"/>
-        <text x="320" y="172" style="font-size:13.5px">Thermostat &middot; alarm &middot; speaker</text>
-        <rect x="306" y="192" width="260" height="34" rx="8" fill="var(--accent-soft)"/>
-        <text x="320" y="214" style="font-size:13.5px">Settings + PIN (flash KV)</text>
-        <rect x="306" y="234" width="260" height="34" rx="8" fill="var(--accent-soft)"/>
-        <text x="320" y="256" style="font-size:13.5px">48 h hourly log (flash KV)</text>
-        <rect x="306" y="276" width="260" height="34" rx="8" fill="var(--accent-soft)"/>
-        <text x="320" y="298" style="font-size:13.5px">Net worker: HTTP/1.1 + JSON</text>
+      <rect class="box hl" x="286" y="30" width="300" height="352" rx="16"/>
+      <text x="306" y="60" style="font-weight:800;font-size:17px">T5 board</text>
+      <text x="306" y="80" class="sub">Waveshare T5-E1 &middot; BK7258</text>
+      <g style="font-size:13.5px">
+        <rect x="306" y="96" width="260" height="34" rx="8" fill="var(--accent-soft)"/>
+        <text x="320" y="118">LVGL UI &middot; 9 views &middot; vector icons</text>
+        <rect x="306" y="138" width="260" height="34" rx="8" fill="var(--accent-soft)"/>
+        <text x="320" y="160">Thermostat &middot; alarm &middot; chime</text>
+        <rect x="306" y="180" width="260" height="34" rx="8" fill="var(--accent-soft)"/>
+        <text x="320" y="202">Visitors &middot; 48 h log (flash KV)</text>
+        <rect x="306" y="222" width="260" height="34" rx="8" fill="var(--accent-soft)"/>
+        <text x="320" y="244">Settings + PIN + Wi-Fi (flash KV)</text>
+        <rect x="306" y="264" width="260" height="34" rx="8" fill="var(--accent-soft)"/>
+        <text x="320" y="286">RTC clock &middot; sun &amp; moon (offline)</text>
+        <rect x="306" y="306" width="260" height="34" rx="8" fill="var(--accent-soft)"/>
+        <text x="320" y="328">Net worker: HTTP/1.1 + JSON</text>
       </g>
+      <text x="306" y="364" class="sub">466&times;466 AMOLED &middot; touch &middot; speaker</text>
 
       <!-- wifi -->
-      <path class="edge acc" d="M586 190 H690" marker-end="url(#a2a)"/>
-      <text x="638" y="178" text-anchor="middle" class="lbl">Wi-Fi</text>
-      <text x="638" y="210" text-anchor="middle" class="lbl">2.4 GHz</text>
+      <path class="edge acc" d="M586 206 H690" marker-end="url(#a2a)"/>
+      <text x="638" y="194" text-anchor="middle" class="lbl">Wi-Fi</text>
+      <text x="638" y="226" text-anchor="middle" class="lbl">2.4 GHz</text>
 
       <!-- server roles -->
-      <rect class="group" x="694" y="30" width="230" height="330" rx="16"/>
+      <rect class="group" x="694" y="30" width="236" height="352" rx="16"/>
       <text x="710" y="54" class="lbl">SERVER ROLES</text>
-      <rect class="box" x="710" y="70" width="198" height="78" rx="12"/>
-      <text x="726" y="96" style="font-weight:700;font-size:15px">Log</text>
-      <text x="726" y="116" class="sub mono">POST /api/readings</text>
-      <text x="726" y="134" class="sub">readings, events, backlog</text>
-      <rect class="box" x="710" y="160" width="198" height="78" rx="12"/>
-      <text x="726" y="186" style="font-weight:700;font-size:15px">Messages</text>
-      <text x="726" y="206" class="sub mono">GET /api/config</text>
-      <text x="726" y="224" class="sub">up to 10 messages</text>
-      <rect class="box" x="710" y="250" width="198" height="94" rx="12"/>
-      <text x="726" y="276" style="font-weight:700;font-size:15px">Thermostat</text>
-      <text x="726" y="296" class="sub mono">GET /api/config</text>
-      <text x="726" y="314" class="sub mono">POST /api/settings</text>
-      <text x="726" y="332" class="sub">settings + clock</text>
+      <rect class="box" x="710" y="66" width="204" height="96" rx="12"/>
+      <text x="726" y="90" style="font-weight:700;font-size:15px">Log</text>
+      <text x="726" y="110" class="sub mono">POST /api/readings</text>
+      <text x="726" y="127" class="sub mono">/api/visitors &middot; /api/ads</text>
+      <text x="726" y="146" class="sub">readings, visitors, plays</text>
+      <rect class="box" x="710" y="172" width="204" height="72" rx="12"/>
+      <text x="726" y="196" style="font-weight:700;font-size:15px">Messages</text>
+      <text x="726" y="216" class="sub mono">GET /api/config</text>
+      <text x="726" y="234" class="sub">up to 10, random pick</text>
+      <rect class="box" x="710" y="254" width="204" height="114" rx="12"/>
+      <text x="726" y="278" style="font-weight:700;font-size:15px">Thermostat</text>
+      <text x="726" y="298" class="sub mono">GET /api/config</text>
+      <text x="726" y="316" class="sub mono">POST /api/settings</text>
+      <text x="726" y="336" class="sub">settings, clock,</text>
+      <text x="726" y="354" class="sub">weather, sun, moon</text>
 
       <!-- dashboard -->
-      <path class="edge" d="M924 190 H968" marker-end="url(#a2)"/>
-      <rect class="box" x="972" y="140" width="112" height="100" rx="12"/>
-      <text x="1028" y="178" text-anchor="middle" style="font-weight:700;font-size:15px">Dashboard</text>
-      <text x="1028" y="198" text-anchor="middle" class="sub">per device</text>
-      <text x="1028" y="216" text-anchor="middle" class="sub">web UI</text>
+      <path class="edge" d="M930 126 H968" marker-end="url(#a2)"/>
+      <rect class="box" x="972" y="76" width="112" height="100" rx="12"/>
+      <text x="1028" y="114" text-anchor="middle" style="font-weight:700;font-size:15px">Dashboard</text>
+      <text x="1028" y="134" text-anchor="middle" class="sub">per device</text>
+      <text x="1028" y="152" text-anchor="middle" class="sub">web UI</text>
 
-      <text x="694" y="392" class="sub">Each role has its own IP in the settings.</text>
-      <text x="694" y="410" class="sub">One <tspan class="mono">server.py</tspan> can serve all three.</text>
+      <!-- open-meteo -->
+      <rect class="box" x="972" y="250" width="112" height="100" rx="12"/>
+      <text x="1028" y="282" text-anchor="middle" style="font-weight:700;font-size:15px">Open-Meteo</text>
+      <text x="1028" y="302" text-anchor="middle" class="sub">weather +</text>
+      <text x="1028" y="319" text-anchor="middle" class="sub">sunrise/sunset</text>
+      <text x="1028" y="336" text-anchor="middle" class="sub">every 10 min</text>
+      <path class="edge" d="M972 300 H918" marker-end="url(#a2)"/>
+
+      <text x="694" y="408" class="sub">Each role has its own IP in the settings. One <tspan class="mono">server.py</tspan> can serve all three,</text>
+      <text x="694" y="426" class="sub">and it can be swapped for a production backend.</text>
     </svg></div>
   </div>
 </section>
 
-<!-- 8. Hardware & wiring -->
+<!-- 10. Hardware & wiring -->
 <section class="slide" id="hardware" aria-label="Hardware and wiring">
   <div class="inner split">
     <div>
@@ -652,17 +873,18 @@ pre .k { color: #FFA040; }
         <li>Tuya T5 module (BK7258), Wi-Fi + BLE</li>
         <li>466&times;466 round AMOLED, CO5300 driver</li>
         <li>CST9217 capacitive touch</li>
-        <li>Onboard speaker (audio codec)</li>
-        <li>QMI8658 IMU &middot; PCF85063 RTC</li>
+        <li>Speaker (beeps, visitor chime)</li>
+        <li>PCF85063 RTC keeps the time &middot; QMI8658 IMU</li>
+        <li>microSD slot (FAT32, optional)</li>
       </ul>
-      <p class="muted" style="font-size:15px;margin-top:14px">The external modules connect to header <b>H3</b>. The PIR needs 5 V, so it only works on USB power.</p>
+      <p class="muted" style="font-size:15px;margin-top:14px">The external modules connect to header <b>H3</b>. The PIR needs 5 V, so it only works on USB power. With no sensor connected the sign shows demo data.</p>
     </div>
     <div>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Module</th><th>Signal</th><th>H3 pin</th></tr></thead>
           <tbody>
-            <tr><td rowspan="4"><b>SHT40</b><br><span class="muted" style="font-size:13px">I&#178;C, 100 kHz</span></td><td>VCC</td><td class="mono">pin 3 &middot; 3V3</td></tr>
+            <tr><td rowspan="4"><b>SHT40</b><br><span class="muted" style="font-size:13px">I&#178;C1, 100 kHz</span></td><td>VCC</td><td class="mono">pin 3 &middot; 3V3</td></tr>
             <tr><td>GND</td><td class="mono">pin 2</td></tr>
             <tr><td>SCL</td><td class="mono">pin 4 &middot; IO14</td></tr>
             <tr><td>SDA</td><td class="mono">pin 5 &middot; IO15</td></tr>
@@ -678,85 +900,102 @@ pre .k { color: #FFA040; }
   </div>
 </section>
 
-<!-- 9. Server -->
+<!-- 11. Server -->
 <section class="slide" id="server" aria-label="Server dashboard and API">
-  <div class="inner split">
-    <div>
-      <p class="kicker">Server</p>
-      <h2>Dashboard and device API</h2>
-      <p class="muted">A single Python file with no dependencies beyond the standard library. It runs on any machine on the same Wi-Fi.</p>
-      <ul class="clean">
-        <li>Live readings and a chart for each device</li>
-        <li>Edit setpoint, alarm limits and PIN per device</li>
-        <li>Edit the message list (the device keeps up to 10 and picks one at random)</li>
-        <li>Data in <code>state.json</code> and <code>readings.jsonl</code></li>
-      </ul>
-      <pre style="margin-top:18px"><span class="c"># start it</span>
-<span class="k">python3</span> server/server.py <span class="c"># http://&lt;ip&gt;:8080</span></pre>
-    </div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Endpoint</th><th>Purpose</th></tr></thead>
-        <tbody>
-          <tr><td><code>GET /api/config?id=</code></td><td>Clock, messages, settings revision and settings for the device</td></tr>
-          <tr><td><code>POST /api/settings</code></td><td>Device uploads a settings change &rarr; <code>{rev, settings}</code></td></tr>
-          <tr><td><code>POST /api/readings</code></td><td>Reading or event: temperature, humidity, motion, setpoint, heating, alarm, measured_at</td></tr>
-          <tr><td><code>POST /api/device</code></td><td>Change setpoint, limits or PIN from the web</td></tr>
-          <tr><td><code>POST /api/messages</code></td><td>Replace the message list</td></tr>
-          <tr><td><code>GET /api/state</code></td><td>Messages and all devices</td></tr>
-          <tr><td><code>GET /</code></td><td>Dashboard</td></tr>
-        </tbody>
-      </table>
+  <div class="inner">
+    <p class="kicker">Server</p>
+    <h2>Dashboard, weather and proof of play</h2>
+    <div class="grid g2" style="align-items:start">
+      <div>
+        <p class="muted" style="font-size:16px">One Python file, standard library only, on any machine on the same Wi-Fi. It is a stand-in that can be swapped for a production backend.</p>
+        <ul class="clean" style="font-size:16px">
+          <li>Per-device dashboard: live readings, chart, settings forms</li>
+          <li>Message list: the device keeps up to 10 and picks one at random</li>
+          <li>Per-device location &rarr; Open-Meteo weather and sunrise/sunset every 10 min; moon phase</li>
+          <li>Visitors per day, week and month; UI language per device</li>
+          <li><b>Proof of play</b>: plays, plays with someone in front, plays by tap, last play</li>
+        </ul>
+        <div class="table-wrap" style="margin-top:14px">
+          <table class="sm">
+            <thead><tr><th>Message</th><th class="n">Plays</th><th class="n">Seen</th><th class="n">Tap</th><th class="n">Last</th></tr></thead>
+            <tbody>
+              <tr><td>Fresh coffee 2 for 1 until noon</td><td class="n">48</td><td class="n">41 &middot; 85 %</td><td class="n">6</td><td class="n">14:22</td></tr>
+              <tr><td>Topla čokolada 3,50 €</td><td class="n">37</td><td class="n">29 &middot; 78 %</td><td class="n">4</td><td class="n">13:58</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted" style="font-size:13px;margin-top:6px">Example numbers. &ldquo;Seen&rdquo; = the motion sensor saw someone while the message played.</p>
+      </div>
+      <div>
+        <div class="table-wrap">
+          <table class="sm">
+            <thead><tr><th>Endpoint</th><th>Purpose</th></tr></thead>
+            <tbody>
+              <tr><td><code>GET /api/config?id=</code></td><td>Time, messages, settings and revision, location, weather, sun and moon</td></tr>
+              <tr><td><code>POST /api/settings</code></td><td>Device uploads a settings change &rarr; <code>{rev, settings}</code></td></tr>
+              <tr><td><code>POST /api/readings</code></td><td>Reading or event: temperature, humidity, motion, setpoint, heating, alarm, measured_at</td></tr>
+              <tr><td><code>POST /api/visitors</code></td><td>A finished day, week or month and its count</td></tr>
+              <tr><td><code>POST /api/ads</code></td><td>Proof of play: text, source (wake-up or tap), audience, duration</td></tr>
+              <tr><td><code>POST /api/device</code></td><td>Change device settings from the web</td></tr>
+              <tr><td><code>POST /api/messages</code></td><td>Replace the message list</td></tr>
+              <tr><td><code>GET /api/state</code></td><td>Messages and all devices</td></tr>
+              <tr><td><code>GET /</code></td><td>Dashboard</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <pre style="margin-top:14px"><span class="k">python3</span> server/server.py <span class="c"># http://&lt;ip&gt;:8080</span></pre>
+      </div>
     </div>
   </div>
 </section>
 
-<!-- 10. Tech stack -->
+<!-- 12. Tech stack -->
 <section class="slide" id="stack" aria-label="Tech stack">
   <div class="inner">
     <p class="kicker">Tech stack</p>
     <h2>Built with</h2>
     <div class="grid g4">
       <div class="card"><span class="num">platform</span><h3>TuyaOpen</h3><p>Open SDK for the T5 module: board support, Wi-Fi, KV flash storage, audio, GPIO and I&#178;C.</p></div>
-      <div class="card"><span class="num">ui</span><h3>LVGL 9</h3><p>A UI made for the round 466&times;466 screen, with animations, overlays and a thread-safe API.</p></div>
+      <div class="card"><span class="num">ui</span><h3>LVGL 9</h3><p>A UI made for the round 466&times;466 screen, with animations, overlays and a canvas for the icons.</p></div>
       <div class="card"><span class="num">runtime</span><h3>FreeRTOS &middot; C</h3><p>A main loop for screen and sensors, plus a network worker so the UI never blocks.</p></div>
       <div class="card"><span class="num">server</span><h3>Python 3</h3><p>Standard library only: <code>http.server</code> and JSON files. No database needed.</p></div>
     </div>
     <div class="grid g3" style="margin-top:18px">
-      <div class="card"><h3>Own drivers</h3><p>Small SHT4x (I&#178;C, CRC) and bit-banged DHT11 drivers. The DHT11 driver times pulses by loop counts, so it works without a microsecond timer.</p></div>
-      <div class="card"><h3>Robust networking</h3><p>Plain HTTP/1.1 and JSON. The backlog is sent with the original measurement times, and Wi-Fi reconnects on its own.</p></div>
-      <div class="card"><h3>Easy on flash</h3><p>The whole 48-entry log ring (~700 bytes) is stored under one KV key, with about two writes per hour.</p></div>
+      <div class="card"><h3>Own drivers</h3><p>Small SHT4x (I&#178;C, CRC) and bit-banged DHT11 drivers. Sound is synthesised: beeps from one sine frame, the chime with an envelope.</p></div>
+      <div class="card"><h3>Drawn, not stored</h3><p>Weather, sun, moon and comfort icons are drawn from circles, arcs and lines. Fonts chain accented letters (Montserrat) &rarr; Chinese (Noto Sans SC) &rarr; LVGL's Montserrat.</p></div>
+      <div class="card"><h3>Robust networking</h3><p>Plain HTTP/1.1 and JSON. The backlog is sent with the original measurement times, Wi-Fi reconnects on its own, and the clock keeps running in the RTC.</p></div>
     </div>
   </div>
 </section>
 
-<!-- 11. Roadmap -->
+<!-- 13. Roadmap -->
 <section class="slide" id="roadmap" aria-label="Roadmap">
   <div class="inner">
     <p class="kicker">Roadmap</p>
     <h2>Next steps</h2>
-    <div class="grid g3">
-      <div class="card"><span class="num">cloud</span><h3>Tuya cloud</h3><p>Pair through the Tuya app and report data points, alongside the local server.</p></div>
-      <div class="card"><span class="num">updates</span><h3>OTA firmware</h3><p>Update devices over the air instead of over USB.</p></div>
-      <div class="card"><span class="num">fleet</span><h3>Many devices</h3><p>Groups, locations and a fleet view in the dashboard.</p></div>
-      <div class="card"><span class="num">content</span><h3>Per-device messages</h3><p>Messages targeted to a single sign or a group, with images and local characters.</p></div>
-      <div class="card"><span class="num">time</span><h3>Scheduling</h3><p>Show messages by time of day, and run thermostat schedules (day/night, weekdays).</p></div>
-      <div class="card"><span class="num">control</span><h3>Real heating</h3><p>Drive a relay or a smart valve from the <code>HEAT</code> signal, with hysteresis.</p></div>
+    <div class="grid g4">
+      <div class="card"><span class="num">screen</span><h3>Night mode</h3><p>A dimmer, quieter sign at night.</p></div>
+      <div class="card"><span class="num">updates</span><h3>OTA updates</h3><p>Update devices over the air instead of over USB.</p></div>
+      <div class="card"><span class="num">security</span><h3>Security &amp; auth</h3><p>Authenticated, encrypted traffic between devices and the server.</p></div>
+      <div class="card"><span class="num">alerts</span><h3>Alerts</h3><p>Alarm and offline notifications beyond the device itself.</p></div>
+      <div class="card"><span class="num">sensors</span><h3>CO&#8322; sensor</h3><p>Air quality next to temperature and humidity.</p></div>
+      <div class="card"><span class="num">control</span><h3>Real heating</h3><p>Drive a relay or a smart plug from the <code>HEAT</code> signal.</p></div>
+      <div class="card"><span class="num">backend</span><h3>Production backend</h3><p>Replace the stand-in Python server with a production platform.</p></div>
     </div>
   </div>
 </section>
 
-<!-- 12. Build & run -->
+<!-- 14. Build & run -->
 <section class="slide" id="build" aria-label="Build and run">
   <div class="inner split">
     <div>
       <p class="kicker">Build &amp; run</p>
       <h2>From clone to screen</h2>
       <div class="steps">
-        <div class="step"><div><b>Credentials</b><p>Copy <code>src/secrets.example.h</code> to <code>src/secrets.h</code> and enter your 2.4 GHz Wi-Fi name and password.</p></div></div>
+        <div class="step"><div><b>Credentials</b><p>Copy <code>src/secrets.example.h</code> to <code>src/secrets.h</code> and enter the built-in 2.4 GHz network. Another network can be picked later on the device.</p></div></div>
         <div class="step"><div><b>Server address</b><p>Set <code>REPORT_SERVER_IP</code> in <code>src/app_config.h</code>. You can change it later on the device.</p></div></div>
         <div class="step"><div><b>Build &amp; flash</b><p>Link the app into TuyaOpen's <code>apps/</code> and use <code>tos.py</code>.</p></div></div>
-        <div class="step"><div><b>Server</b><p>Start <code>server/server.py</code> and open the dashboard.</p></div></div>
+        <div class="step"><div><b>Server</b><p>Start <code>server/server.py</code>, open the dashboard and set the device's location.</p></div></div>
       </div>
     </div>
     <pre><span class="c"># firmware</span>
@@ -771,12 +1010,12 @@ pre .k { color: #FFA040; }
   </div>
 </section>
 
-<!-- 13. Thanks -->
+<!-- 15. Thanks -->
 <section class="slide" id="thanks" aria-label="Thanks">
   <div class="inner" style="text-align:center">
     <p class="kicker">Thank you</p>
     <h1 style="font-size:clamp(44px,7vw,88px)">Thermo<span class="accent">Sign</span></h1>
-    <p class="lead" style="margin:18px auto 0">A thermometer, a thermostat and a small sign that wakes up when someone walks by.</p>
+    <p class="lead" style="margin:18px auto 0">A thermometer, a thermostat, a clock and a small sign that wakes up when someone walks by.</p>
     <div style="margin-top:34px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
       <a class="pill on" href="https://github.com/tfius/thermosign">github.com/tfius/thermosign</a>
       <a class="pill" href="https://github.com/tuya/TuyaOpen">TuyaOpen</a>
@@ -791,7 +1030,7 @@ pre .k { color: #FFA040; }
   <button type="button" id="prevBtn" title="Previous slide">&uarr;</button>
   <button type="button" id="nextBtn" title="Next slide">&darr;</button>
 </div>
-<div class="counter" id="counter" aria-live="polite"><b>1</b> / 13</div>
+<div class="counter" id="counter" aria-live="polite"><b>1</b> / 15</div>
 
 <script>
 (function () {
@@ -840,110 +1079,114 @@ pre .k { color: #FFA040; }
 
   /* ---------- display mock: wake-up sequence ---------- */
   var d = document.getElementById('display');
-  var chart = document.getElementById('chart');
-  var ad = document.getElementById('ad');
+  var shift = document.getElementById('shift');
+  var view = document.getElementById('view');
+  var caption = document.getElementById('caption');
   var adText = document.getElementById('adText');
   var arc = document.getElementById('arc');
   var legend = document.getElementById('legend');
   var eye = document.getElementById('eye');
-  var bars = document.querySelectorAll('#bars i');
-  var lineEl = document.getElementById('chartLine');
-  var fillEl = document.getElementById('chartFillPath');
+
+  // the views come from the mini screens on the "Views" slide
+  var views = Array.prototype.map.call(document.querySelectorAll('#views .vcell'), function (c) {
+    return {
+      svg: c.querySelector('.v').innerHTML,
+      cap: c.querySelector('.m-c').innerHTML,
+      name: c.querySelector('figcaption').lastChild.textContent,
+      clock: !c.querySelector('.mini').classList.contains('noclock')
+    };
+  });
   var messages = [
+    'Topla čokolada in štruklji 3,50 €',
     'Fresh coffee 2 for 1 until noon',
-    'Weekend sale: winter jackets -30%',
-    'Happy hour 17-19h: smoothies 3 EUR',
+    '欢迎光临 · 热咖啡买一送一',
+    'Vikend popust: zimske jakne −30 %',
     'Welcome To Mu'
   ];
-  var msgIdx = 0;
+  var shifts = [[0, 0], [3, 1], [1, 3], [-2, 2], [-3, -1], [-1, -3], [2, -2], [3, 3], [-3, 3]];
+  var msgIdx = 0, viewIdx = 1, shiftIdx = 0;
+  var PER_VIEW = 2400, VIEWS_PER_WAKE = 4;
 
-  // 12 points, 5-minute steps
-  var pts = [20.1, 20.2, 20.2, 20.4, 20.3, 20.5, 20.6, 20.6, 20.7, 20.8, 20.7, 20.8];
-  function buildChart() {
-    var min = 19.8, max = 21.0, n = pts.length, d1 = '';
-    for (var i = 0; i < n; i++) {
-      var x = i / (n - 1) * 100, y = 38 - (pts[i] - min) / (max - min) * 34;
-      d1 += (i ? ' L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
-    }
-    lineEl.setAttribute('d', d1);
-    fillEl.setAttribute('d', d1 + ' L100 40 L0 40 Z');
-    var len = 140;
-    lineEl.style.strokeDasharray = len;
-    lineEl.style.strokeDashoffset = len;
+  function showView(i) {
+    var v = views[i % views.length];
+    view.innerHTML = v.svg;  // re-inserting restarts the draw/pulse animations
+    caption.innerHTML = v.cap;
+    d.classList.toggle('noclock', !v.clock);
+    return v;
   }
-  buildChart();
+  function setPhase(p) {
+    var keep = d.classList.contains('noclock') ? ' noclock' : '';
+    d.className = 'display ' + p + keep;
+  }
+  function setArc(offset, ms, color) {
+    arc.style.transition = ms ? 'stroke-dashoffset ' + ms + 'ms linear, stroke ' + ms + 'ms linear' : 'none';
+    arc.style.strokeDashoffset = String(offset);
+    arc.style.stroke = color;
+  }
+  function say(html) { legend.innerHTML = html; }
 
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var timers = [];
-  function at(ms, fn) { timers.push(setTimeout(fn, ms)); }
-  function setBars(n) { for (var i = 0; i < bars.length; i++) bars[i].className = i < n ? 'on' : ''; }
-  function say(html) { legend.innerHTML = html; }
-  function setArc(frac, ms) {
-    arc.style.transition = ms ? 'stroke-dashoffset ' + ms + 'ms linear, stroke ' + ms + 'ms linear' : 'none';
-    arc.setAttribute('stroke-dashoffset', String(100 - frac * 100));
-    arc.style.stroke = frac < 0.5 ? '#3a3a3a' : '#8a8a8a';
-  }
-
-  if (reduce) {
-    d.className = 'display';
-    chart.classList.remove('is-hidden');
-    lineEl.style.strokeDashoffset = 0;
-    ad.style.display = 'none';
-    setBars(3);
-    setArc(0.6, 0);
-    say('<b>main screen</b> &middot; temperature, thermostat, chart, countdown arc');
+  showView(viewIdx);
+  if (reduce || !views.length) {
+    setArc(-40, 0, '#6B7480');
     return;
   }
+
+  var timers = [];
+  function at(ms, fn) { timers.push(setTimeout(fn, ms)); }
 
   function cycle() {
     timers.forEach(clearTimeout); timers = [];
     var msg = messages[msgIdx++ % messages.length];
-    // 0: off -> motion
-    d.className = 'display off big';
-    chart.classList.add('is-hidden');
-    lineEl.style.transition = 'none'; lineEl.style.strokeDashoffset = 140;
-    adText.className = ''; ad.style.opacity = 0;
-    setArc(1, 0); setBars(0); eye.classList.remove('lit');
-    say('<b>off</b> &middot; waiting for motion');
+    setPhase('off');
+    setArc(100, 0, '#9AA3AD');
+    eye.classList.remove('lit');
+    say('<b>off</b> &middot; screen black, waiting for motion');
 
-    at(1200, function () {
-      eye.classList.add('lit'); setBars(4);
-      d.className = 'display big';
-      say('<b>wake</b> &middot; motion &rarr; big temperature');
+    at(1000, function () {
+      shiftIdx = (shiftIdx + 1) % shifts.length;
+      var s = shifts[shiftIdx];
+      shift.style.transform = 'translate(' + (s[0] / 4.66).toFixed(2) + 'cqw,' + (s[1] / 4.66).toFixed(2) + 'cqw)';
+      eye.classList.add('lit');
+      setPhase('intro');
+      say('<b>wake</b> &middot; motion &rarr; orange temperature, bold clock under it');
     });
     at(3400, function () {
-      d.className = 'display';
-      say('<b>shrink</b> &middot; temperature moves to the top');
-    });
-    at(4600, function () {
-      ad.style.opacity = 1;
+      var dur = 6500;
+      setPhase('msg');
+      adText.className = '';
       adText.textContent = msg;
+      adText.style.setProperty('--dur', dur + 'ms');
       void adText.offsetWidth;
       adText.className = 'run';
-      say('<b>message</b> &middot; from the message server');
+      setArc(0, dur, '#9AA3AD');
+      say('<b>message</b> &middot; temperature to the top, clock under the message; the edge arc fills');
     });
-    at(10600, function () {
-      ad.style.opacity = 0;
-      chart.classList.remove('is-hidden');
-      lineEl.style.transition = 'stroke-dashoffset 1.4s ease';
-      lineEl.style.strokeDashoffset = 0;
-      setBars(1); eye.classList.remove('lit');
-      say('<b>chart</b> &middot; last hour, 5 min steps');
+    at(9900, function () {
+      setPhase('views');
+      void d.offsetWidth;
+      d.classList.add('cool');
+      setArc(-100, PER_VIEW * VIEWS_PER_WAKE, '#1E2228');
     });
-    at(12000, function () {
-      setArc(0, 7000);
-      say('<b>countdown</b> &middot; arc runs down (15 s, shown faster)');
+    for (var n = 0; n < VIEWS_PER_WAKE; n++) {
+      (function (n) {
+        at(9900 + n * PER_VIEW, function () {
+          var v = showView(viewIdx);
+          viewIdx = (viewIdx + 1) % views.length;
+          if (n === 1) eye.classList.remove('lit');
+          say('<b>view ' + (n + 1) + '/' + VIEWS_PER_WAKE + '</b> &middot; ' + v.name + ' &middot; arc counts down (15 s, shown faster)');
+        });
+      })(n);
+    }
+    at(9900 + PER_VIEW * VIEWS_PER_WAKE, function () {
+      setPhase('outro');
+      say('<b>fade</b> &middot; temperature grows back with the clock, holds 2 s');
     });
-    at(19000, function () {
-      d.className = 'display big';
-      setBars(0);
-      say('<b>fade</b> &middot; temperature grows back, holds 2 s');
+    at(9900 + PER_VIEW * VIEWS_PER_WAKE + 2200, function () {
+      setPhase('dissolve');
+      say('<b>dissolve</b> &middot; motion now would bring it all back');
     });
-    at(21000, function () {
-      d.className = 'display big dissolve';
-      say('<b>dissolve</b> &middot; motion now would bring it back');
-    });
-    at(23200, cycle);
+    at(9900 + PER_VIEW * VIEWS_PER_WAKE + 4000, cycle);
   }
   cycle();
   document.addEventListener('visibilitychange', function () {
