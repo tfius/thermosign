@@ -140,7 +140,8 @@ static lv_obj_t *sg_trend;      // trend view, same place as the chart
 static lv_obj_t *sg_trend_rate;
 static lv_obj_t *sg_trend_sub;
 static lv_obj_t *sg_caption;
-static lv_obj_t *sg_clock_top;   // small clock in the status line
+static lv_obj_t *sg_clock_top;   // small clock in the status line (HH : MM, the colon blinks orange)
+static lv_obj_t *sg_top_hh, *sg_top_colon, *sg_top_mm;
 static lv_obj_t *sg_clockv;      // clock view, same place as the chart
 static lv_obj_t *sg_clk_hh, *sg_clk_colon, *sg_clk_mm, *sg_clk_date, *sg_clk_secbar;
 static bool sg_clock_valid = false;
@@ -1109,7 +1110,23 @@ static void __build_clock(void)
 {
     lv_obj_t *row;
 
-    sg_clock_top = __label(sg_cont, &font_ui20, COLOR_CAPTION, STATUS_Y);
+    sg_clock_top = lv_obj_create(sg_cont);
+    lv_obj_remove_style_all(sg_clock_top);
+    lv_obj_set_size(sg_clock_top, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(sg_clock_top, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(sg_clock_top, 1, 0);
+    lv_obj_align(sg_clock_top, LV_ALIGN_CENTER, 0, STATUS_Y);
+    lv_obj_remove_flag(sg_clock_top, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    sg_top_hh = lv_label_create(sg_clock_top);
+    sg_top_colon = lv_label_create(sg_clock_top);
+    sg_top_mm = lv_label_create(sg_clock_top);
+    lv_obj_t *top[3] = {sg_top_hh, sg_top_colon, sg_top_mm};
+    for (int i = 0; i < 3; i++) {
+        lv_obj_set_style_text_font(top[i], &font_ui20, 0);
+        lv_obj_set_style_text_color(top[i], lv_color_hex(COLOR_CAPTION), 0);
+        lv_label_set_text(top[i], "");
+    }
+    lv_obj_set_style_text_color(sg_top_colon, lv_color_hex(COLOR_ACCENT), 0);
 
     sg_clockv = lv_obj_create(sg_cont);
     lv_obj_remove_style_all(sg_clockv);
@@ -1164,7 +1181,9 @@ static void __clock_render(bool force)  // with the lock held / LVGL thread
 
     if (!sg_clock_valid) {
         if (force || -2 != sg_clock_shown_min) {
-            lv_label_set_text(sg_clock_top, "");
+            lv_label_set_text(sg_top_hh, "");
+            lv_label_set_text(sg_top_colon, "");
+            lv_label_set_text(sg_top_mm, "");
             lv_label_set_text(sg_clk_hh, "--");
             lv_label_set_text(sg_clk_mm, "--");
             lv_label_set_text(sg_clk_date, T(S_TIME_NOT_SET));
@@ -1174,18 +1193,20 @@ static void __clock_render(bool force)  // with the lock held / LVGL thread
         return;
     }
     if (force || tm->min != sg_clock_shown_min) {
-        snprintf(buf, sizeof(buf), "%02d:%02d", tm->hour, tm->min);
-        lv_label_set_text(sg_clock_top, buf);
         snprintf(buf, sizeof(buf), "%02d", tm->hour);
         lv_label_set_text(sg_clk_hh, buf);
+        lv_label_set_text(sg_top_hh, buf);
         snprintf(buf, sizeof(buf), "%02d", tm->min);
         lv_label_set_text(sg_clk_mm, buf);
+        lv_label_set_text(sg_top_mm, buf);
+        lv_label_set_text(sg_top_colon, ":");
         i18n_date(buf, sizeof(buf), tm->wday, tm->day, tm->month);
         lv_label_set_text(sg_clk_date, buf);
         sg_clock_shown_min = tm->min;
     }
     if (force || tm->sec != sg_clock_shown_sec) {
         lv_obj_set_style_opa(sg_clk_colon, (tm->sec % 2) ? LV_OPA_30 : LV_OPA_COVER, 0);
+        lv_obj_set_style_opa(sg_top_colon, (tm->sec % 2) ? LV_OPA_30 : LV_OPA_COVER, 0);
         lv_obj_set_width(sg_clk_secbar, (CHART_W - 80) * (tm->sec + 1) / 60);
         sg_clock_shown_sec = tm->sec;
     }
@@ -2312,9 +2333,11 @@ bool ui_ad_running(void)
 void ui_stop_ad(void)
 {
     lv_vendor_disp_lock();
-    if (sg_ad) {
+    if (sg_ad) {  // stopped by a tap: no slow dimming of the clock, straight to the view
         lv_anim_delete(sg_msg_label, NULL);
-        __message_done();
+        lv_obj_add_flag(sg_msg_box, LV_OBJ_FLAG_HIDDEN);
+        __clock_home();
+        __show_after_message();
     }
     lv_vendor_disp_unlock();
 }

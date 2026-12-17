@@ -1472,8 +1472,8 @@ static void __main_task(void *arg)
             }
         }
 
-        /* ---- clock (small one at the top, and the clock view) ---- */
-        if (SCREEN_ON == sg_screen) {
+        /* ---- clock (small one at the top, and the clock view; also while fading out) ---- */
+        if (SCREEN_OFF != sg_screen) {
             CLOCK_TM_T tm;
             bool ok = clock_local(&tm);
             ui_set_clock(ok, &tm);
