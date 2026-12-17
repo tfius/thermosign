@@ -11,6 +11,7 @@
 #include "tal_api.h"
 #include "tkl_memory.h"
 #include "tdl_audio_manage.h"
+#include "tkl_gpio.h"
 
 #include "buzzer.h"
 
@@ -18,7 +19,8 @@
 #define BEEP_OFF_MS     100
 #define BEEPS_PER_BURST 3
 #define BURST_PAUSE_MS  2000
-#define BUZZER_VOLUME   80
+#define BUZZER_VOLUME   100
+#define SPK_PA_PIN      TUYA_GPIO_NUM_28  // speaker amplifier enable (board)
 
 static TDL_AUDIO_HANDLE_T sg_audio = NULL;
 static TDL_AUDIO_INFO_T sg_info = {0};
@@ -27,6 +29,8 @@ static uint8_t *sg_silence = NULL;
 static THREAD_HANDLE sg_thrd = NULL;
 static volatile bool sg_on = false;
 static volatile bool sg_chime = false;
+static volatile bool sg_selftest = false;
+static volatile bool sg_tap = false;
 static uint8_t *sg_frame = NULL;  // chime synthesis buffer
 
 static const int16_t sg_sine64[64] = {0, 1568, 3121, 4645, 6123, 7542, 8889, 10150, 11314, 12368, 13304, 14111, 14782, 15311, 15693, 15923, 16000, 15923, 15693, 15311, 14782, 14111, 13304, 12368, 11314, 10150, 8889, 7542, 6123, 4645, 3121, 1568, 0, -1568, -3121, -4645, -6123, -7542, -8889, -10150, -11314, -12368, -13304, -14111, -14782, -15311, -15693, -15923, -16000, -15923, -15693, -15311, -14782, -14111, -13304, -12368, -11314, -10150, -8889, -7542, -6123, -4645, -3121, -1568};
@@ -60,6 +64,22 @@ static void __note(uint32_t hz, uint32_t ms)
     }
 }
 
+/* "Tick": 20 ms of 2.7 kHz with a fast exponential-like decay, quiet. */
+static void __tick(void)
+{
+    uint32_t rate = sg_info.sample_rate ? sg_info.sample_rate : 16000;
+    uint32_t n = sg_info.frame_size / 2, i, phase = 0, inc = (uint32_t)(((uint64_t)2700 << 32) / rate);
+    int16_t *s = (int16_t *)sg_frame;
+    int32_t env = 256;
+
+    for (i = 0; i < n; i++) {
+        s[i] = (int16_t)(sg_sine64[phase >> 26] * env / 256 * 2 / 5);  // ~40 % of the chime's level
+        phase += inc;
+        env = env * 248 / 256;  // dies away in ~10 ms
+    }
+    tdl_audio_play(sg_audio, sg_frame, sg_info.frame_size);
+}
+
 static void __mic_cb(TDL_AUDIO_FRAME_FORMAT_E type, TDL_AUDIO_STATUS_E status, uint8_t *data, uint32_t len)
 {
     (void)type;
@@ -85,6 +105,24 @@ static void __buzzer_task(void *arg)
 
     for (;;) {
         if (!sg_on) {
+            if (sg_selftest) {  // which amplifier-enable level makes sound on this board?
+                sg_selftest = false;
+                PR_NOTICE("speaker test 1: amplifier pin HIGH");
+                tkl_gpio_write(SPK_PA_PIN, TUYA_GPIO_LEVEL_HIGH);
+                __note(1319, 220);
+                __note(1047, 420);
+                __play(sg_silence, 1500);
+                PR_NOTICE("speaker test 2: amplifier pin LOW");
+                tkl_gpio_write(SPK_PA_PIN, TUYA_GPIO_LEVEL_LOW);
+                __note(1319, 220);
+                __note(1047, 420);
+                __play(sg_silence, 200);
+                tkl_gpio_write(SPK_PA_PIN, TUYA_GPIO_LEVEL_HIGH);  // back to the driver's setting
+            }
+            if (sg_tap) {
+                sg_tap = false;
+                __tick();
+            }
             if (sg_chime) {
                 sg_chime = false;
                 PR_NOTICE("chime");
@@ -92,7 +130,7 @@ static void __buzzer_task(void *arg)
                 __note(1047, 420);  // ... C6
                 __play(sg_silence, 60);
             }
-            tal_system_sleep(50);
+            tal_system_sleep(10);  // quick enough for the touch tick
             continue;
         }
         for (i = 0; i < BEEPS_PER_BURST && sg_on; i++) {
@@ -146,6 +184,20 @@ void buzzer_chime(void)
 {
     if (!sg_on && sg_frame) {
         sg_chime = true;
+    }
+}
+
+void buzzer_tap(void)
+{
+    if (!sg_on && sg_frame) {
+        sg_tap = true;
+    }
+}
+
+void buzzer_selftest(void)
+{
+    if (sg_frame) {
+        sg_selftest = true;
     }
 }
 

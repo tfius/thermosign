@@ -1627,7 +1627,7 @@ void user_main(void)
 
     __button_init();
     TUYA_CALL_ERR_LOG(buzzer_init());
-    buzzer_chime();  // power-on sound (also a quick speaker check)
+    buzzer_selftest();  // power-on sound: speaker check
     TUYA_CALL_ERR_LOG(settings_init());
     TUYA_CALL_ERR_LOG(sdlog_init());
     TUYA_CALL_ERR_LOG(thermo_log_init());

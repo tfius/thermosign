@@ -20,6 +20,12 @@ void buzzer_alarm(bool on);
 /** A soft two-tone "ding-dong" (new visitor). Skipped while the alarm sounds. */
 void buzzer_chime(void);
 
+/** Speaker check at power-up: the chime with the amplifier pin high, then low. */
+void buzzer_selftest(void);
+
+/** A short quiet "tick" (screen touched). */
+void buzzer_tap(void);
+
 #ifdef __cplusplus
 }
 #endif

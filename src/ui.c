@@ -39,6 +39,7 @@
 #include "thermo_log.h"  // TEMP_NONE
 #include "ui.h"
 #include "i18n.h"
+#include "buzzer.h"
 
 static void __chart_reveal_cb(void *var, int32_t k);
 static void __clock_render(bool force);
@@ -73,7 +74,7 @@ LV_FONT_DECLARE(font_ui24)
 #define INTRO_TEMP_Y_CLK  -72   // ... or above the time (the pair centred on the screen)
 #define CLOCKV_Y          (CONTENT_Y + 4)  // clock view: in the chart area ...
 #define INTRO_CLOCKV_Y    48    // ... under the big temperature on wake-up / fade-out (bold) ...
-#define MSG_CLOCKV_Y      110   // ... and under the scrolling message (smaller, grey)
+#define MSG_CLOCKV_Y      90    // ... and under the scrolling message (smaller, grey)
 #define CLOCK_FADE_MS     1200  // the time dims away when the message is over
 #define INTRO_HOLD_CLK_MS 1400  // a bit longer when the time is shown too
 #define INTRO_SCALE       384  // 256 = 1x: 1.5x, the digits a little lower than the big clock's
@@ -88,7 +89,7 @@ LV_FONT_DECLARE(font_ui24)
 
 #define ENTRY_MAX         15   // "255.255.255.255"
 #define MSG_BOX_H         84
-#define MSG_Y             0
+#define MSG_Y             -20   // the 64 px message a little above the middle
 
 #define COLOR_TEXT        0xFFFFFF
 #define COLOR_DIM         0x6B7480
@@ -1698,12 +1699,24 @@ static void __chart_cool(int32_t permille)
 
 /* ---------------- init ---------------- */
 
+static void __indev_pressed_cb(lv_event_t *e)
+{
+    (void)e;
+    buzzer_tap();  // a soft "tick" on every touch, wherever it lands
+}
+
 void ui_init(void)
 {
     lv_obj_t *scr, *l;
 
     lv_vendor_init(DISPLAY_NAME);
     sg_disp = tdl_disp_find_dev(DISPLAY_NAME);
+    for (lv_indev_t *in = lv_indev_get_next(NULL); in; in = lv_indev_get_next(in)) {
+        if (LV_INDEV_TYPE_POINTER == lv_indev_get_type(in)) {
+            lv_indev_add_event_cb(in, __indev_pressed_cb, LV_EVENT_PRESSED, NULL);
+            PR_NOTICE("touch sound on");
+        }
+    }
 
     scr = lv_screen_active();
     lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
