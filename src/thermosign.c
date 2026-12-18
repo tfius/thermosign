@@ -27,8 +27,8 @@
  *
  * Wiring (header H3):
  *   SHT40    VCC -> pin 3 (3V3), GND -> pin 2, SCL  -> pin 4 (IO14), SDA -> pin 5 (IO15)
- *   HC-SR501 VCC -> pin 1 (5V),  GND -> pin 2, OUT  -> pin 7 (IO17)
- *   DHT11 (only used if no SHT40 answers): DATA -> pin 8 (IO47), VCC -> 3V3, GND -> GND
+ *   HC-SR501 VCC -> pin 1 (5V),  GND -> pin 2, OUT  -> pin 8 (IO47)
+ *   DHT11 (only used if no SHT40 answers): DATA -> pin 7 (IO17), VCC -> 3V3, GND -> GND
  */
 #include <stdlib.h>
 #include <string.h>
@@ -61,8 +61,8 @@
 /***********************************************************
 *************************micro define***********************
 ***********************************************************/
-#define DHT11_PIN           TUYA_GPIO_NUM_47
-#define PIR_PIN             TUYA_GPIO_NUM_17
+#define DHT11_PIN           TUYA_GPIO_NUM_17
+#define PIR_PIN             TUYA_GPIO_NUM_47
 #define PWR_BUTTON_PIN      TUYA_GPIO_NUM_18  // owned by the board (long press = power off), we only read it
 #define SHT40_I2C_PORT      TUYA_I2C_NUM_1    // hardware I2C1 is available on IO14/IO15
 #define SHT40_SCL_PIN       TUYA_GPIO_NUM_14

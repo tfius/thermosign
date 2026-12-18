@@ -74,8 +74,8 @@ humidity_pct, sensor, setpoint_c, heating, alarm, motion`. Without a card everyt
 | Module | Pin → H3 |
 |---|---|
 | SHT40 | VCC → 3 (3V3), GND → 2, SCL → 4 (IO14), SDA → 5 (IO15) |
-| HC-SR501 PIR | VCC → 1 (5V, USB power only), GND → 2, OUT → 7 (IO17) |
-| DHT11 (fallback, only if no SHT40 answers) | S → 8 (IO47), + → 3, − → 2 |
+| HC-SR501 PIR | VCC → 1 (5V, USB power only), GND → 2, OUT → 8 (IO47) |
+| DHT11 (fallback, only if no SHT40 answers) | S → 7 (IO17), + → 3, − → 2 |
 
 ## Settings
 
