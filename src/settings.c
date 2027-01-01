@@ -109,6 +109,19 @@ OPERATE_RET settings_init(void)
     if (sg_st.s.lang >= LANG_COUNT) {
         sg_st.s.lang = DEFAULT_LANG;
     }
+#ifdef OLD_SERVER_IP
+    {  /* the server moved (Mac on another network): follow it */
+        char *ips[] = {sg_st.s.log_ip, sg_st.s.msg_ip, sg_st.s.thermo_ip};
+        for (int i = 0; i < 3; i++) {
+            if (0 == strcmp(ips[i], OLD_SERVER_IP)) {
+                snprintf(ips[i], SETTINGS_IP_LEN, "%s", REPORT_SERVER_IP);
+                sg_st.dirty = 1;
+                __save();
+                PR_NOTICE("settings: server %s -> %s", OLD_SERVER_IP, REPORT_SERVER_IP);
+            }
+        }
+    }
+#endif
     /* never run with an address that can't work */
     if (!settings_ip_valid(sg_st.s.log_ip)) {
         snprintf(sg_st.s.log_ip, SETTINGS_IP_LEN, "%s", REPORT_SERVER_IP);

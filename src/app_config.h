@@ -12,7 +12,8 @@
 
 /* Default server (server/server.py on the Mac, same Wi-Fi). Used for logging, messages and the
  * thermostat until changed in the device settings (gear icon, PIN). */
-#define REPORT_SERVER_IP   "172.20.10.4"
+#define REPORT_SERVER_IP "192.168.1.122"
+#define OLD_SERVER_IP    "172.20.10.4"  // addresses still set to this move to REPORT_SERVER_IP
 #define REPORT_SERVER_PORT 8080
 
 /* Sensor ID sent with every report. Empty = derive from Wi-Fi MAC ("t5-aabbccddeeff"). */
